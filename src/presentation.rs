@@ -1,6 +1,6 @@
 //! Renderer-independent design tokens and overview presentation.
-use crate::economy::Business;
 use crate::Error;
+use crate::economy::Business;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Theme {

@@ -1,0 +1,44 @@
+name: UI renderer spike
+on:
+  push:
+    paths: ['spikes/eframe/**', 'src/**', '.github/workflows/ui-spike.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  eframe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libgl1-mesa-dev libxkbcommon-dev libx11-dev libxi-dev libxcursor-dev libxrandr-dev xvfb imagemagick
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            spikes/eframe/target
+          key: ui-eframe-${{ runner.os }}-${{ hashFiles('spikes/eframe/Cargo.toml', 'spikes/eframe/Cargo.lock', 'rust-toolchain.toml') }}
+      - name: Resolve candidate dependency lock
+        working-directory: spikes/eframe
+        run: cargo generate-lockfile
+      - name: Build reference candidate
+        working-directory: spikes/eframe
+        run: cargo build --locked
+      - name: Capture initial native window
+        working-directory: spikes/eframe
+        run: |
+          xvfb-run -a -s '-screen 0 1280x720x24' bash -e -c '
+            export LIBGL_ALWAYS_SOFTWARE=1
+            target/debug/compute-economy-ui-spike &
+            pid=$!
+            trap "kill $pid 2>/dev/null || true" EXIT
+            sleep 5
+            kill -0 "$pid"
+            import -window root overview.png
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: eframe-spike
+          path: |
+            spikes/eframe/Cargo.lock
+            spikes/eframe/overview.png

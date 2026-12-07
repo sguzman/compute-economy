@@ -1,0 +1,165 @@
+use compute_economy::economy::{Business, DailyReport, Hardware};
+use compute_economy::presentation::{Density, Overview, Preferences, Theme, money};
+use eframe::egui;
+
+struct Dashboard {
+    firm: Business,
+    prefs: Preferences,
+    allocation: u8,
+    last: Option<DailyReport>,
+    day: u64,
+    notice: String,
+    applied: Option<Preferences>,
+}
+
+fn color(rgb: u32) -> egui::Color32 {
+    egui::Color32::from_rgb((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8)
+}
+
+impl Dashboard {
+    fn new() -> Self {
+        let mut firm = Business::new(1_000_000, 42).unwrap();
+        firm.buy(Hardware::Balanced, 2).unwrap();
+        Self {
+            firm,
+            prefs: Preferences::default(),
+            allocation: 50,
+            last: None,
+            day: 0,
+            notice: String::new(),
+            applied: None,
+        }
+    }
+
+    fn apply_style(&mut self, ctx: &egui::Context) {
+        if self.applied == Some(self.prefs) {
+            return;
+        }
+        let p = self.prefs.theme.palette();
+        let mut visuals = match self.prefs.theme {
+            Theme::Dark => egui::Visuals::dark(),
+            Theme::Light => egui::Visuals::light(),
+        };
+        visuals.panel_fill = color(p.canvas);
+        visuals.window_fill = color(p.panel);
+        visuals.override_text_color = Some(color(p.text));
+        visuals.selection.bg_fill = color(p.accent).gamma_multiply(0.4);
+        let mut style = (*ctx.style()).clone();
+        style.visuals = visuals;
+        let spacing = self.prefs.density.spacing() as f32;
+        style.spacing.item_spacing = egui::vec2(spacing, spacing * 0.5);
+        style.spacing.interact_size.y = self.prefs.density.row_height() as f32;
+        ctx.set_style(style);
+        self.applied = Some(self.prefs);
+    }
+
+    fn metric(ui: &mut egui::Ui, label: &str, value: String) {
+        ui.vertical(|ui| {
+            ui.label(egui::RichText::new(label).small().weak());
+            ui.label(egui::RichText::new(value).size(25.0).strong());
+        });
+    }
+}
+
+impl eframe::App for Dashboard {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.apply_style(ctx);
+        egui::TopBottomPanel::top("toolbar").show(ctx, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.heading("COMPUTE ECONOMY");
+                ui.separator();
+                ui.label(format!("DAY {:03}", self.day));
+                ui.separator();
+                ui.selectable_value(&mut self.prefs.theme, Theme::Dark, "Dark");
+                ui.selectable_value(&mut self.prefs.theme, Theme::Light, "Light");
+                egui::ComboBox::from_id_salt("density")
+                    .selected_text(format!("{:?}", self.prefs.density))
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut self.prefs.density, Density::Comfortable, "Comfortable");
+                        ui.selectable_value(&mut self.prefs.density, Density::Standard, "Standard");
+                        ui.selectable_value(&mut self.prefs.density, Density::Compact, "Compact");
+                    });
+            });
+        });
+        egui::CentralPanel::default().show(ctx, |ui| {
+            egui::ScrollArea::vertical().show(ui, |ui| {
+                let view = Overview::from_business(&self.firm).expect("valid firm");
+                ui.heading("Business overview");
+                ui.columns(3, |cols| {
+                    Self::metric(&mut cols[0], "NET ASSETS", money(view.net_assets));
+                    Self::metric(&mut cols[1], "LIQUID CAPITAL", money(view.cash.into()));
+                    Self::metric(&mut cols[2], "OPERATING PROFIT", money(view.profit));
+                });
+                ui.separator();
+                ui.columns(2, |cols| {
+                    cols[0].heading("Market quotes");
+                    cols[0].label(format!("Electricity: {} / kWh", money(view.energy_quote.into())));
+                    cols[0].label(format!("Mining: {} / unit", money(view.mining_quote.into())));
+                    cols[0].label(format!("Inference: {} / unit", money(view.inference_quote.into())));
+                    cols[0].label(format!("Inference demand: {} units", view.inference_demand));
+                    cols[1].heading("Compute allocation");
+                    cols[1].label(format!("Capacity: {} units", view.capacity));
+                    cols[1].add_enabled(!view.insolvent, egui::Slider::new(&mut self.allocation, 0..=100).text("Mining %"));
+                    cols[1].label(format!("Inference allocation: {}%", 100 - self.allocation));
+                    if cols[1].add_enabled(!view.insolvent, egui::Button::new("Advance day")).clicked() {
+                        match self.firm.allocate(self.allocation).and_then(|_| self.firm.advance()) {
+                            Ok(report) => {
+                                self.day = report.day;
+                                self.last = Some(report);
+                                self.notice.clear();
+                            }
+                            Err(err) => self.notice = format!("{err:?}"),
+                        }
+                    }
+                });
+                ui.separator();
+                ui.heading("Hardware marketplace");
+                egui::Grid::new("hardware").striped(true).show(ui, |ui| {
+                    ui.strong("Tier");
+                    ui.strong("Capacity");
+                    ui.strong("Power");
+                    ui.strong("Price");
+                    ui.end_row();
+                    for tier in [Hardware::Entry, Hardware::Balanced, Hardware::Efficient] {
+                        ui.label(format!("{tier:?}"));
+                        ui.label(tier.capacity().to_string());
+                        ui.label(format!("{} W", tier.watts()));
+                        ui.label(money(tier.cost().into()));
+                        if ui.add_enabled(!view.insolvent && self.firm.accounts().cash() >= tier.cost(), egui::Button::new("Purchase")).clicked() {
+                            self.notice = match self.firm.buy(tier, 1) {
+                                Ok(()) => format!("Purchased {tier:?} equipment"),
+                                Err(err) => format!("{err:?}"),
+                            };
+                        }
+                        ui.end_row();
+                    }
+                });
+                ui.separator();
+                ui.heading("Latest settlement");
+                if let Some(r) = self.last {
+                    ui.label(format!("Mining {} · Inference {} · Electricity {} · Unpaid {}", money(r.mining_revenue.into()), money(r.inference_revenue.into()), money(r.energy_cost.into()), money(r.unpaid.into())));
+                } else {
+                    ui.label("Advance the first day to settle operations.");
+                }
+                if self.firm.insolvent() {
+                    ui.label("Insolvent — operations halted.");
+                }
+                ui.label(&self.notice);
+            });
+        });
+        if self.applied != Some(self.prefs) {
+            ctx.request_repaint();
+        }
+    }
+}
+
+fn main() -> eframe::Result {
+    eframe::run_native(
+        "Compute Economy — renderer experiment",
+        eframe::NativeOptions {
+            viewport: egui::ViewportBuilder::default().with_inner_size([1280.0, 720.0]),
+            ..Default::default()
+        },
+        Box::new(|_| Ok(Box::new(Dashboard::new()))),
+    )
+}

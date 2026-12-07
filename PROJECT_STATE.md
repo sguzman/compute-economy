@@ -15,3 +15,6 @@ C02 active: owner approved D01 Technical Modernism, D02 both themes, D03 adjusta
 
 ## C02 presentation groundwork
 Added renderer-independent palette, density, preferences, exact monetary formatting and live overview projection with tests. Native renderer comparison criteria in docs/RENDERER_SPIKE.md. CI pending; no graphical executable or screenshots yet. Next verify this change then implement isolated native renderer candidate.
+
+## C02 native candidate 1
+Presentation CI: Forge passed; Cargo import-order formatting failed and corrected. Added isolated eframe 0.31.1 spike (OpenGL/X11), with real business data, purchase/allocate/advance commands, theme/density controls. Separate CI resolves candidate lock and attempts native screenshot under Xvfb. Lock not yet committed; retrieve and pin after successful resolution. Forge GUI compatibility and Bevy comparison not yet tested. Next inspect both workflows, correct actual failures and preserve lock/screenshots. No production renderer choice yet.
