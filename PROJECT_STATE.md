@@ -7,5 +7,8 @@ Bootstrap commit 2073b2cc4993667c31847ee56bb45ddcd29c826e verified on main, incl
 
 [CI run 47854689756](https://github.com/sguzman/compute-economy/actions/runs/47854689756): both jobs completed successfully. Cargo format, Clippy, tests and smoke run passed. Forge v0.1.6 installation, doctor, build, tests (3 passed), run passed; inspected Forge logs show matching plugin and two compiled units, no reported LLVM fallback in reviewed lines. Smoke: cash=107500 cents, profit=7500 cents, balanced=true. No performance claim or UI/dependency compatibility claim. This evidence applies to bootstrap code; state-only update skips redundant CI.
 
+## C01 implementation candidate
+Daily market quotes, three hardware tiers, allocation, mining and inference settlement, energy, balanced accounts, insolvency and deterministic tests implemented; CI pending. See docs/CORE_LOOP.md. No graphical interface yet.
+
 ## Next
-C01: implement deterministic daily loop, hardware purchase/allocation, energy settlement, two revenue channels, proper ledger accounts, insolvency behavior and replay/invariant tests. C02 original art/UI boards can overlap; ask owner for art selection when actual original alternatives exist. No human input required for next reversible technical work. No playable GUI, final art or economic balance yet. Renderer selection remains open until UI spike. Longer story deferred; sandbox and guided scenarios proposed. No publishing or new scope without approval.
+C01: verify CI, fix any failures, and record the demonstration evidence before closing the gate. C02 original art/UI boards can overlap; ask owner for art selection when actual original alternatives exist. No human input required for next reversible technical work. No playable GUI, final art or economic balance yet. Renderer selection remains open until UI spike. Longer story deferred; sandbox and guided scenarios proposed. No publishing or new scope without approval.

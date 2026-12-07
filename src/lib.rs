@@ -1,4 +1,5 @@
 //! Minimal balanced-ledger kernel; amounts are integer cents.
+pub mod economy;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Ledger {
     cash: i64,
@@ -12,6 +13,8 @@ pub enum Error {
     NegativeAmount,
     Overflow,
     InsufficientCash,
+    InvalidAllocation,
+    Insolvent,
 }
 
 impl Ledger {

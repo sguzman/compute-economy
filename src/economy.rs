@@ -1,0 +1,343 @@
+//! Deterministic daily operating model. Monetary quantities are cents.
+use crate::Error;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hardware {
+    Entry,
+    Balanced,
+    Efficient,
+}
+
+impl Hardware {
+    pub const fn cost(self) -> i64 {
+        match self {
+            Self::Entry => 50_000,
+            Self::Balanced => 120_000,
+            Self::Efficient => 240_000,
+        }
+    }
+
+    pub const fn capacity(self) -> i64 {
+        match self {
+            Self::Entry => 10,
+            Self::Balanced => 30,
+            Self::Efficient => 60,
+        }
+    }
+
+    pub const fn watts(self) -> i64 {
+        match self {
+            Self::Entry => 250,
+            Self::Balanced => 450,
+            Self::Efficient => 650,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Market {
+    pub power_cents_per_kwh: i64,
+    pub mining_cents_per_unit: i64,
+    pub inference_cents_per_unit: i64,
+    pub inference_demand: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Accounts {
+    cash: i64,
+    equipment: i64,
+    payable: i64,
+    opening_equity: i64,
+    revenue: i64,
+    expense: i64,
+}
+
+impl Accounts {
+    pub fn cash(&self) -> i64 {
+        self.cash
+    }
+
+    pub fn equipment(&self) -> i64 {
+        self.equipment
+    }
+
+    pub fn payable(&self) -> i64 {
+        self.payable
+    }
+
+    pub fn profit(&self) -> i128 {
+        i128::from(self.revenue) - i128::from(self.expense)
+    }
+
+    pub fn balanced(&self) -> bool {
+        i128::from(self.cash) + i128::from(self.equipment)
+            == i128::from(self.payable) + i128::from(self.opening_equity) + self.profit()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DailyReport {
+    pub day: u64,
+    pub market: Market,
+    pub mining_units: i64,
+    pub inference_units: i64,
+    pub mining_revenue: i64,
+    pub inference_revenue: i64,
+    pub energy_cost: i64,
+    pub cash: i64,
+    pub unpaid: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Business {
+    day: u64,
+    rng: u64,
+    market: Market,
+    accounts: Accounts,
+    hardware: [i64; 3],
+    mining_percent: u8,
+}
+
+fn add(a: i64, b: i64) -> Result<i64, Error> {
+    a.checked_add(b).ok_or(Error::Overflow)
+}
+
+fn mul(a: i64, b: i64) -> Result<i64, Error> {
+    a.checked_mul(b).ok_or(Error::Overflow)
+}
+
+fn next_random(state: &mut u64) -> u64 {
+    *state = state.wrapping_add(0x9e3779b97f4a7c15);
+    let mut z = *state;
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb);
+    z ^ (z >> 31)
+}
+
+fn next_market(state: &mut u64) -> Market {
+    Market {
+        power_cents_per_kwh: 5 + (next_random(state) % 36) as i64,
+        mining_cents_per_unit: 3 + (next_random(state) % 22) as i64,
+        inference_cents_per_unit: 8 + (next_random(state) % 13) as i64,
+        inference_demand: 10 + (next_random(state) % 91) as i64,
+    }
+}
+
+impl Business {
+    pub fn new(capital: i64, seed: u64) -> Result<Self, Error> {
+        if capital < 0 {
+            return Err(Error::NegativeAmount);
+        }
+        let mut rng = seed;
+        Ok(Self {
+            day: 0,
+            market: next_market(&mut rng),
+            rng,
+            accounts: Accounts {
+                cash: capital,
+                equipment: 0,
+                payable: 0,
+                opening_equity: capital,
+                revenue: 0,
+                expense: 0,
+            },
+            hardware: [0; 3],
+            mining_percent: 50,
+        })
+    }
+
+    pub fn market(&self) -> Market {
+        self.market
+    }
+
+    pub fn accounts(&self) -> Accounts {
+        self.accounts
+    }
+
+    pub fn insolvent(&self) -> bool {
+        self.accounts.payable > 0
+    }
+
+    pub fn capacity(&self) -> Result<i64, Error> {
+        let mut total = 0;
+        for (tier, count) in [Hardware::Entry, Hardware::Balanced, Hardware::Efficient]
+            .into_iter()
+            .zip(self.hardware)
+        {
+            total = add(total, mul(tier.capacity(), count)?)?;
+        }
+        Ok(total)
+    }
+
+    pub fn buy(&mut self, tier: Hardware, count: i64) -> Result<(), Error> {
+        if self.insolvent() {
+            return Err(Error::Insolvent);
+        }
+        if count < 0 {
+            return Err(Error::NegativeAmount);
+        }
+        let cost = mul(tier.cost(), count)?;
+        if cost > self.accounts.cash {
+            return Err(Error::InsufficientCash);
+        }
+        let mut updated = self.clone();
+        let index = tier as usize;
+        updated.hardware[index] = add(updated.hardware[index], count)?;
+        updated.accounts.equipment = add(updated.accounts.equipment, cost)?;
+        updated.accounts.cash -= cost;
+        updated.capacity()?;
+        *self = updated;
+        Ok(())
+    }
+
+    pub fn allocate(&mut self, mining_percent: u8) -> Result<(), Error> {
+        if self.insolvent() {
+            return Err(Error::Insolvent);
+        }
+        if mining_percent > 100 {
+            return Err(Error::InvalidAllocation);
+        }
+        self.mining_percent = mining_percent;
+        Ok(())
+    }
+
+    pub fn advance(&mut self) -> Result<DailyReport, Error> {
+        if self.insolvent() {
+            return Err(Error::Insolvent);
+        }
+        let capacity = self.capacity()?;
+        let mining = mul(capacity, i64::from(self.mining_percent))? / 100;
+        let inference = (capacity - mining).min(self.market.inference_demand);
+        let mut watts = 0;
+        for (tier, count) in [Hardware::Entry, Hardware::Balanced, Hardware::Efficient]
+            .into_iter()
+            .zip(self.hardware)
+        {
+            watts = add(watts, mul(tier.watts(), count)?)?;
+        }
+        // Full load for useful work, 20% baseline for idle capacity.
+        let used = add(mining, inference)?;
+        let active_watts = if capacity == 0 {
+            0
+        } else {
+            let idle = watts / 5;
+            add(idle, mul(watts - idle, used)? / capacity)?
+        };
+        let energy_numerator = mul(mul(active_watts, 24)?, self.market.power_cents_per_kwh)?;
+        let energy = add(energy_numerator, 999)? / 1000;
+        let mining_revenue = mul(mining, self.market.mining_cents_per_unit)?;
+        let inference_revenue = mul(inference, self.market.inference_cents_per_unit)?;
+        let revenue = add(mining_revenue, inference_revenue)?;
+        let mut updated = self.clone();
+        updated.day = updated.day.checked_add(1).ok_or(Error::Overflow)?;
+        updated.accounts.revenue = add(updated.accounts.revenue, revenue)?;
+        updated.accounts.expense = add(updated.accounts.expense, energy)?;
+        let available = add(updated.accounts.cash, revenue)?;
+        let payment = available.min(energy);
+        updated.accounts.cash = available - payment;
+        updated.accounts.payable = energy - payment;
+        let report = DailyReport {
+            day: updated.day,
+            market: self.market,
+            mining_units: mining,
+            inference_units: inference,
+            mining_revenue,
+            inference_revenue,
+            energy_cost: energy,
+            cash: updated.accounts.cash,
+            unpaid: updated.accounts.payable,
+        };
+        updated.market = next_market(&mut updated.rng);
+        *self = updated;
+        Ok(report)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn equipment_is_capital_not_expense() {
+        let mut firm = Business::new(200_000, 42).unwrap();
+        firm.buy(Hardware::Balanced, 1).unwrap();
+        assert_eq!(firm.accounts().cash(), 80_000);
+        assert_eq!(firm.accounts().equipment(), 120_000);
+        assert_eq!(firm.accounts().profit(), 0);
+        assert!(firm.accounts().balanced());
+    }
+
+    #[test]
+    fn replay_and_accounting_across_seeds() {
+        for seed in 0..100 {
+            let mut a = Business::new(1_000_000, seed).unwrap();
+            a.buy(Hardware::Balanced, 2).unwrap();
+            let mut b = a.clone();
+            for day in 0..365 {
+                let allocation = (day % 101) as u8;
+                a.allocate(allocation).unwrap();
+                b.allocate(allocation).unwrap();
+                assert_eq!(a.advance(), b.advance());
+                assert_eq!(a, b);
+                assert!(a.accounts().balanced());
+                if a.insolvent() {
+                    break;
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn demand_and_allocation_change_revenue() {
+        let mut a = Business::new(300_000, 0).unwrap();
+        a.buy(Hardware::Efficient, 1).unwrap();
+        a.market = Market {
+            power_cents_per_kwh: 10,
+            mining_cents_per_unit: 5,
+            inference_cents_per_unit: 20,
+            inference_demand: 20,
+        };
+        let mut b = a.clone();
+        a.allocate(100).unwrap();
+        b.allocate(0).unwrap();
+        let x = a.advance().unwrap();
+        let y = b.advance().unwrap();
+        assert_eq!(x.mining_revenue, 300);
+        assert_eq!(y.inference_revenue, 400);
+        assert!(y.energy_cost < x.energy_cost);
+    }
+
+    #[test]
+    fn unpaid_bill_ends_run_without_breaking_balance() {
+        let mut firm = Business::new(50_000, 1).unwrap();
+        firm.buy(Hardware::Entry, 1).unwrap();
+        firm.market = Market {
+            power_cents_per_kwh: 40,
+            mining_cents_per_unit: 3,
+            inference_cents_per_unit: 8,
+            inference_demand: 0,
+        };
+        firm.allocate(100).unwrap();
+        let report = firm.advance().unwrap();
+        assert_eq!(report.unpaid, 210);
+        assert!(firm.insolvent());
+        assert!(firm.accounts().balanced());
+        let prior = firm.clone();
+        assert_eq!(firm.advance(), Err(Error::Insolvent));
+        assert_eq!(firm, prior);
+    }
+
+    #[test]
+    fn invalid_commands_leave_state_intact() {
+        let mut firm = Business::new(100_000, 1).unwrap();
+        let prior = firm.clone();
+        assert_eq!(firm.buy(Hardware::Entry, -1), Err(Error::NegativeAmount));
+        assert_eq!(firm.buy(Hardware::Entry, i64::MAX), Err(Error::Overflow));
+        assert_eq!(
+            firm.buy(Hardware::Efficient, 1),
+            Err(Error::InsufficientCash)
+        );
+        assert_eq!(firm.allocate(101), Err(Error::InvalidAllocation));
+        assert_eq!(firm, prior);
+    }
+}
