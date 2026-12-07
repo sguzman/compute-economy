@@ -1,12 +1,17 @@
 # Visual and audio direction
 
-Premium contemporary startup product, not a generic game HUD or cyberpunk fantasy. High contrast, clear hierarchy, precise grid, quiet whitespace, refined data visualization and polished tactile interactions. Information density should be adjustable without hiding crucial signals.
+## Approved 2026-12-07
+- D01: Technical Modernism (first generated moodboard in the C02 review).
+- D02: Both dark and light themes, selectable in settings.
+- D03: Adjustable information density.
+- Owner commentary: likes the first board; wants light and dark versions and adjustable density.
 
-## Candidate directions for future original artwork review
-A. Graphite / architectural: charcoal, warm gray, off-white, muted green; cinematic real-world infrastructure photographs/illustrations, strong typography.
-B. Modern editorial: warm ivory, ink, subtle cobalt; Swiss grid, editorial architectural imagery, purposeful monochrome illustrations.
-C. Technical modernism: near-black/slate, cool gray, restrained electric blue; abstract compute diagrams, precise charts, realistic hardware still lifes.
+Contemporary premium startup product, no fantasy or exaggerated cyberpunk. Cool metal, realistic infrastructure, precise charts, restrained electric blue. The moodboard is a concept reference, not approved individual production assets. Original moodboard binaries have not been persisted in the repository.
 
-These are descriptions, not generated assets or approved selections. Create original candidate boards showing the same dashboard and asset subject for fair comparison. Owner selects via a single chat review with optional comments. Do not use retrieved reference imagery as shipped assets.
+## Design system
+Shared layout and semantic tokens, not independent screen implementations. Dark: canvas #0C1017, panel #151E2B, border #344459, text #E6EDF5, secondary #A7B6C9, accent #78A6FF. Light: canvas #F4F7FB, panel #FFFFFF, border #CBD5E1, text #142237, secondary #52647B, accent #2458C6. Positive/negative signals include signed values and labels, not color alone. Palette values provisional pending contrast and graphical QA.
+Density presets: comfortable, standard, compact; adjust spacing and table row heights, preserve controls, critical labels and keyboard focus. No essential information hidden by theme or density.
+Candidate fonts: Inter for UI, IBM Plex Mono for financial figures, Space Grotesk for headings; verify exact license and font files before bundling. Restrained ambient sound and functional feedback; mute settings. Record asset provenance.
 
-Candidate fonts: Inter, IBM Plex Mono, Space Grotesk; check exact license files before bundling. Use tabular numbers, semantic colors with redundant labels, consistent spacing, no gratuitous gradients, scalable layouts, clear focus states. Audio: restrained ambient/electronic soundtrack and subtle functional sounds; mute options. Record origin, generation details when known, file path, rights and approval in assets/PROVENANCE.md.
+## First screen
+Persistent navigation: Overview, Hardware, Markets, Companies, Research. Top bar: date, pause, advance day, theme and density controls. Overview: cash, net assets, operating profit, utilization, daily energy quote, allocation control, hardware purchase table and settlement history. Use actual engine data for native implementation; illustrative prototype values must be labeled. Screen layouts target 1280x720 and 1920x1080. Avoid decorative art obscuring functional content. 
