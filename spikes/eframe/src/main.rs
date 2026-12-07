@@ -18,11 +18,14 @@ fn color(rgb: u32) -> egui::Color32 {
 
 impl Dashboard {
     fn new() -> Self {
+        let args: Vec<String> = std::env::args().collect();
+        let theme = if args.iter().any(|a| a == "--light") { Theme::Light } else { Theme::Dark };
+        let density = if args.iter().any(|a| a == "--compact") { Density::Compact } else if args.iter().any(|a| a == "--comfortable") { Density::Comfortable } else { Density::Standard };
         let mut firm = Business::new(1_000_000, 42).unwrap();
         firm.buy(Hardware::Balanced, 2).unwrap();
         Self {
             firm,
-            prefs: Preferences::default(),
+            prefs: Preferences { theme, density },
             allocation: 50,
             last: None,
             day: 0,
@@ -46,6 +49,17 @@ impl Dashboard {
         visuals.selection.bg_fill = color(p.accent).gamma_multiply(0.4);
         let mut style = (*ctx.style()).clone();
         style.visuals = visuals;
+        style.visuals.widgets.inactive.bg_fill = color(p.panel);
+        style.visuals.widgets.hovered.bg_fill = color(p.border);
+        style.visuals.widgets.active.bg_fill = color(p.accent).gamma_multiply(0.55);
+        style.visuals.widgets.inactive.fg_stroke.color = color(p.text);
+        style.visuals.widgets.hovered.fg_stroke.color = color(p.text);
+        style.visuals.widgets.inactive.bg_stroke.color = color(p.border);
+        style.visuals.widgets.hovered.bg_stroke.color = color(p.accent);
+        style.spacing.window_margin = egui::Margin::same(20);
+        style.text_styles.insert(egui::TextStyle::Body, egui::FontId::proportional(15.0));
+        style.text_styles.insert(egui::TextStyle::Button, egui::FontId::proportional(15.0));
+        style.text_styles.insert(egui::TextStyle::Heading, egui::FontId::proportional(21.0));
         let spacing = self.prefs.density.spacing() as f32;
         style.spacing.item_spacing = egui::vec2(spacing, spacing * 0.5);
         style.spacing.interact_size.y = self.prefs.density.row_height() as f32;
@@ -56,7 +70,7 @@ impl Dashboard {
     fn metric(ui: &mut egui::Ui, label: &str, value: String) {
         ui.vertical(|ui| {
             ui.label(egui::RichText::new(label).small().weak());
-            ui.label(egui::RichText::new(value).size(25.0).strong());
+            ui.label(egui::RichText::new(value).size(32.0).strong());
         });
     }
 }
@@ -85,6 +99,7 @@ impl eframe::App for Dashboard {
             egui::ScrollArea::vertical().show(ui, |ui| {
                 let view = Overview::from_business(&self.firm).expect("valid firm");
                 ui.heading("Business overview");
+                ui.label(egui::RichText::new("Operations / Daily settlement").weak());
                 ui.columns(3, |cols| {
                     Self::metric(&mut cols[0], "NET ASSETS", money(view.net_assets));
                     Self::metric(&mut cols[1], "LIQUID CAPITAL", money(view.cash.into()));
@@ -114,11 +129,12 @@ impl eframe::App for Dashboard {
                 });
                 ui.separator();
                 ui.heading("Hardware marketplace");
-                egui::Grid::new("hardware").striped(true).show(ui, |ui| {
+                egui::Grid::new("hardware").min_col_width(110.0).striped(true).show(ui, |ui| {
                     ui.strong("Tier");
                     ui.strong("Capacity");
                     ui.strong("Power");
                     ui.strong("Price");
+                    ui.strong("Action");
                     ui.end_row();
                     for tier in [Hardware::Entry, Hardware::Balanced, Hardware::Efficient] {
                         ui.label(format!("{tier:?}"));
@@ -154,10 +170,12 @@ impl eframe::App for Dashboard {
 }
 
 fn main() -> eframe::Result {
+    let large = std::env::args().any(|arg| arg == "--large");
+    let size = if large { [1920.0, 1080.0] } else { [1280.0, 720.0] };
     eframe::run_native(
         "Compute Economy — renderer experiment",
         eframe::NativeOptions {
-            viewport: egui::ViewportBuilder::default().with_inner_size([1280.0, 720.0]),
+            viewport: egui::ViewportBuilder::default().with_inner_size(size),
             ..Default::default()
         },
         Box::new(|_| Ok(Box::new(Dashboard::new()))),

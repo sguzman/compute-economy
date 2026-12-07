@@ -24,22 +24,40 @@ jobs:
       - name: Build reference candidate
         working-directory: spikes/eframe
         run: cargo build --locked
-      - name: Capture initial native window
+      - name: Emit resolved lock for repository pinning
         working-directory: spikes/eframe
         run: |
-          xvfb-run -a -s '-screen 0 1280x720x24' bash -e -c '
-            export LIBGL_ALWAYS_SOFTWARE=1
-            target/debug/compute-economy-ui-spike &
-            pid=$!
-            trap "kill $pid 2>/dev/null || true" EXIT
-            sleep 5
-            kill -0 "$pid"
-            import -window root overview.png
-          '
+          echo LOCK_BEGIN
+          base64 -w 120 Cargo.lock | sed 's/^/LOCK_DATA /'
+          echo LOCK_END
+      - name: Capture theme and density matrix
+        working-directory: spikes/eframe
+        run: |
+          mkdir -p screenshots
+          for size in 1280x720 1920x1080; do
+            large=""
+            if [ "$size" = 1920x1080 ]; then large="--large"; fi
+            for theme in dark light; do
+              for density in compact standard comfortable; do
+                args="$large"
+                if [ "$theme" = light ]; then args="$args --light"; fi
+                if [ "$density" != standard ]; then args="$args --$density"; fi
+                xvfb-run -a -s "-screen 0 ${size}x24" bash -e -c '
+                  export LIBGL_ALWAYS_SOFTWARE=1
+                  target/debug/compute-economy-ui-spike $1 &
+                  pid=$!
+                  trap "kill $pid 2>/dev/null || true" EXIT
+                  sleep 3
+                  kill -0 "$pid"
+                  import -window root "$2"
+                ' capture "$args" "screenshots/$size-$theme-$density.png"
+              done
+            done
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: eframe-spike
           path: |
             spikes/eframe/Cargo.lock
-            spikes/eframe/overview.png
+            spikes/eframe/screenshots/
