@@ -2,7 +2,8 @@ use compute_economy::economy::{Business, Hardware};
 
 fn main() {
     let mut firm = Business::new(1_000_000, 42).expect("valid starting capital");
-    firm.buy(Hardware::Balanced, 2).expect("affordable equipment");
+    firm.buy(Hardware::Balanced, 2)
+        .expect("affordable equipment");
     println!("Compute Economy | 30-day headless demonstration | cents");
     for _ in 0..30 {
         let market = firm.market();
@@ -17,7 +18,11 @@ fn main() {
         let report = firm.advance().expect("valid settlement");
         println!(
             "day {:02} | mining {:4} | AI {:4} | power {:4} | cash {}",
-            report.day, report.mining_revenue, report.inference_revenue, report.energy_cost, report.cash
+            report.day,
+            report.mining_revenue,
+            report.inference_revenue,
+            report.energy_cost,
+            report.cash
         );
         if firm.insolvent() {
             println!("Insolvent: unpaid energy bill {}", report.unpaid);
