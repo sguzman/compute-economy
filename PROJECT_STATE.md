@@ -12,3 +12,6 @@ Daily market quotes, three hardware tiers, allocation, mining and inference sett
 
 ## Next
 C02 active: owner approved D01 Technical Modernism, D02 both themes, D03 adjustable density on 2026-12-07. Three original concept moodboards generated in chat; binaries not persisted. Approved direction and first-screen specification recorded in docs/ART.md and docs/UI_SPEC.md. Next: actual dashboard prototype and native rendering spike. C01 automated demonstration meets headless loop gate; interactive UI remains C04 scope. No further art direction selection needed; batch visual QA when actual screens exist. No human input required for next reversible technical work. No playable GUI, final art or economic balance yet. Renderer selection remains open until UI spike. Longer story deferred; sandbox and guided scenarios proposed. No publishing or new scope without approval.
+
+## C02 presentation groundwork
+Added renderer-independent palette, density, preferences, exact monetary formatting and live overview projection with tests. Native renderer comparison criteria in docs/RENDERER_SPIKE.md. CI pending; no graphical executable or screenshots yet. Next verify this change then implement isolated native renderer candidate.
