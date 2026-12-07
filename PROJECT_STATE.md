@@ -1,14 +1,14 @@
 # Project state
 
-As of 2026-12-07 — C00 complete; C01 next. Working title compute-economy; repository public as created by owner. PCL 1.0 Draft 2 copied verbatim from sguzman/open-city-project/LICENSE (matching blob fffd7318fe7c08b79db141b14917153a13eef634). Owner requests Forge dogfood, GitHub Actions, premium minimalist contemporary UI and art review with selectable options and free-text comment. Architecture and modes in docs/DESIGN.md are working recommendations, not yet playtested.
+As of 2026-12-07 — C00 and C01 core implementation complete; C02 next. Working title compute-economy; repository public as created by owner. PCL 1.0 Draft 2 copied verbatim from sguzman/open-city-project/LICENSE (matching blob fffd7318fe7c08b79db141b14917153a13eef634). Owner requests Forge dogfood, GitHub Actions, premium minimalist contemporary UI and art review with selectable options and free-text comment. Architecture and modes in docs/DESIGN.md are working recommendations, not yet playtested.
 
 ## C00 completed
 Bootstrap commit 2073b2cc4993667c31847ee56bb45ddcd29c826e verified on main, including license, docs, project policy, roadmap, toolchain policy, art/provenance template, initial dependency-free Rust accounting kernel and two CI lanes.
 
 [CI run 47854689756](https://github.com/sguzman/compute-economy/actions/runs/47854689756): both jobs completed successfully. Cargo format, Clippy, tests and smoke run passed. Forge v0.1.6 installation, doctor, build, tests (3 passed), run passed; inspected Forge logs show matching plugin and two compiled units, no reported LLVM fallback in reviewed lines. Smoke: cash=107500 cents, profit=7500 cents, balanced=true. No performance claim or UI/dependency compatibility claim. This evidence applies to bootstrap code; state-only update skips redundant CI.
 
-## C01 implementation candidate
-Daily market quotes, three hardware tiers, allocation, mining and inference settlement, energy, balanced accounts, insolvency and deterministic tests implemented; CI pending. See docs/CORE_LOOP.md. No graphical interface yet.
+## C01 verified core
+Daily market quotes, three hardware tiers, allocation, mining and inference settlement, energy, balanced accounts, insolvency and deterministic tests implemented; Both Cargo and Forge CI passed after rustfmt-only correction, commit 9bb86e3dfb199cd1220758483f425267bb2620b3; run https://github.com/sguzman/compute-economy/actions/runs/47857226510. Forge initial run: 8 tests passed, 30-day adaptive demo starting $10,000, equipment $2,400, ending cash $7,763.57, profit $163.57, balanced=true. Aggregate accounting and independent daily quotes remain provisional. See docs/CORE_LOOP.md. No graphical interface yet.
 
 ## Next
-C01: verify CI, fix any failures, and record the demonstration evidence before closing the gate. C02 original art/UI boards can overlap; ask owner for art selection when actual original alternatives exist. No human input required for next reversible technical work. No playable GUI, final art or economic balance yet. Renderer selection remains open until UI spike. Longer story deferred; sandbox and guided scenarios proposed. No publishing or new scope without approval.
+C02: prepare three comparable original art/UI directions, owner review, then native rendering spike. C01 automated demonstration meets headless loop gate; interactive UI remains C04 scope. Ask owner for art selection when actual original alternatives exist. No human input required for next reversible technical work. No playable GUI, final art or economic balance yet. Renderer selection remains open until UI spike. Longer story deferred; sandbox and guided scenarios proposed. No publishing or new scope without approval.
