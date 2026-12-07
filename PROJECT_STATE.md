@@ -1,12 +1,11 @@
 # Project state
 
-As of 2026-12-07 — C00 bootstrap. Working title compute-economy; repository public as created by owner. PCL 1.0 Draft 2 copied verbatim from sguzman/open-city-project/LICENSE. User requests Rust project, Forge dogfood, GitHub Actions, premium minimalist contemporary UI and art review with selectable options and free-text comment. Architecture and modes in docs/DESIGN.md are working recommendations, not yet playtested.
+As of 2026-12-07 — C00 complete; C01 next. Working title compute-economy; repository public as created by owner. PCL 1.0 Draft 2 copied verbatim from sguzman/open-city-project/LICENSE (matching blob fffd7318fe7c08b79db141b14917153a13eef634). Owner requests Forge dogfood, GitHub Actions, premium minimalist contemporary UI and art review with selectable options and free-text comment. Architecture and modes in docs/DESIGN.md are working recommendations, not yet playtested.
 
-## Done in bootstrap change
-Project rules, design, finite roadmap, toolchain policy, art direction/provenance template, initial dependency-free Rust accounting kernel and two CI lanes. Existing Nix ignore rules preserved. No playable GUI, final art, or economic balance yet.
+## C00 completed
+Bootstrap commit 2073b2cc4993667c31847ee56bb45ddcd29c826e verified on main, including license, docs, project policy, roadmap, toolchain policy, art/provenance template, initial dependency-free Rust accounting kernel and two CI lanes.
 
-## Evidence pending
-GitHub Actions results and Forge native/fallback status not yet known. No performance claims. C00 exit requires verification or explicit documented blocker.
+[CI run 47854689756](https://github.com/sguzman/compute-economy/actions/runs/47854689756): both jobs completed successfully. Cargo format, Clippy, tests and smoke run passed. Forge v0.1.6 installation, doctor, build, tests (3 passed), run passed; inspected Forge logs show matching plugin and two compiled units, no reported LLVM fallback in reviewed lines. Smoke: cash=107500 cents, profit=7500 cents, balanced=true. No performance claim or UI/dependency compatibility claim. This evidence applies to bootstrap code; state-only update skips redundant CI.
 
 ## Next
-Verify CI and fix actual problems; then C01 first playable headless loop. C02 original art/UI boards can run in parallel after first loop design. Ask owner for art selection when actual original alternatives exist; do not block on title. No human input required for the current reversible technical work.
+C01: implement deterministic daily loop, hardware purchase/allocation, energy settlement, two revenue channels, proper ledger accounts, insolvency behavior and replay/invariant tests. C02 original art/UI boards can overlap; ask owner for art selection when actual original alternatives exist. No human input required for next reversible technical work. No playable GUI, final art or economic balance yet. Renderer selection remains open until UI spike. Longer story deferred; sandbox and guided scenarios proposed. No publishing or new scope without approval.
