@@ -4,6 +4,7 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 [[ "$(git branch --show-current)" == main ]] || { echo "Run from the main branch." >&2; exit 1; }
 remote=$(git remote get-url --push origin)
+remote=${remote%/}
 case "$remote" in
   https://github.com/sguzman/compute-economy|https://github.com/sguzman/compute-economy.git|git@github.com:sguzman/compute-economy.git|ssh://git@github.com/sguzman/compute-economy.git) ;;
   *) echo "Unexpected origin: $remote" >&2; exit 1 ;;
