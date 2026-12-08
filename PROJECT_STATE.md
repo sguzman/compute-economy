@@ -79,3 +79,6 @@ Run 48168243248 and core 48168243170 passed. Native input smoke explicitly confi
 
 ## C02 chart and screenshot archival
 Run 48179277031 and core 48179277027 passed on fe4cb8a. Native input test now asserts three cash samples after two settlements. Recovered three compact JPEG captures from CI logs and committed as binary Git blobs under docs/evidence/c02; source run linked in evidence README. Latest screenshots not individually inspected yet. Font licensing and owner visual acceptance remain; C03 can overlap. No human import required.
+
+## C02 prototype font notice audit
+Inspected exact upstream egui 0.31.1 epaint_default_fonts source, confirmed all four embedded font identities and copied corresponding upstream notices verbatim into docs/licenses/epaint-default-fonts-0.31.1. Prototype font notice evidence complete; final typography/packaged dependency audit belongs to C06/C07. Latest screenshot visual owner review pending. C03 may overlap per roadmap.
