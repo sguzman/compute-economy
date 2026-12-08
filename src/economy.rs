@@ -34,6 +34,54 @@ impl Hardware {
     }
 }
 
+/// Individual assets preserve purchase age across mixed inventory batches.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Asset {
+    tier: Hardware,
+    book_cents: i64,
+    wear: u32,
+}
+
+impl Asset {
+    fn new(tier: Hardware) -> Self {
+        Self {
+            tier,
+            book_cents: tier.cost(),
+            wear: 0,
+        }
+    }
+
+    // A day powered on ages equipment even when it is idle.
+    fn age(&mut self) -> i64 {
+        self.wear = self.wear.saturating_add(1);
+        let floor = self.tier.cost() / 5;
+        let daily = self.tier.cost() / 900;
+        let depreciation = daily.min(self.book_cents - floor);
+        self.book_cents -= depreciation;
+        depreciation
+    }
+
+    fn resale_cents(self) -> i64 {
+        self.book_cents * 85 / 100
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Inventory {
+    pub count: i64,
+    pub book_cents: i64,
+    pub resale_cents: i64,
+    pub oldest_days: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SaleReport {
+    pub count: i64,
+    pub proceeds: i64,
+    pub book_removed: i64,
+    pub loss: i64,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Market {
     pub power_cents_per_kwh: i64,
@@ -125,6 +173,7 @@ pub struct DailyReport {
     pub inference_revenue: i64,
     pub energy_cost: i64,
     pub energy_wh: i64,
+    pub depreciation: i64,
     pub effective_power_cents_per_kwh: i64,
     pub cash: i64,
     pub unpaid: i64,
@@ -137,6 +186,7 @@ pub struct Business {
     market: Market,
     accounts: Accounts,
     hardware: [i64; 3],
+    assets: Vec<Asset>,
     mining_percent: u8,
     power_contract: Option<PowerContract>,
     region: PowerRegion,
@@ -192,6 +242,7 @@ impl Business {
                 expense: 0,
             },
             hardware: [0; 3],
+            assets: Vec::new(),
             mining_percent: 50,
             power_contract: None,
             region,
@@ -279,8 +330,68 @@ impl Business {
         if updated.installed_watts()? > updated.region.grid_limit_watts() {
             return Err(Error::GridCapacityExceeded);
         }
+        // Grid limits bound the allocation to at most 400 individual assets.
+        for _ in 0..count {
+            updated.assets.push(Asset::new(tier));
+        }
         *self = updated;
         Ok(())
+    }
+
+    pub fn inventory(&self, tier: Hardware) -> Inventory {
+        let mut inventory = Inventory {
+            count: 0,
+            book_cents: 0,
+            resale_cents: 0,
+            oldest_days: 0,
+        };
+        for asset in self.assets.iter().filter(|asset| asset.tier == tier) {
+            inventory.count += 1;
+            inventory.book_cents += asset.book_cents;
+            inventory.resale_cents += asset.resale_cents();
+            inventory.oldest_days = inventory.oldest_days.max(asset.wear);
+        }
+        inventory
+    }
+
+    /// Sell oldest assets first. Cash proceeds are separate from operating
+    /// revenue; the discount to carrying value is recognized as a loss.
+    pub fn sell(&mut self, tier: Hardware, count: i64) -> Result<SaleReport, Error> {
+        if self.insolvent() {
+            return Err(Error::Insolvent);
+        }
+        if count < 0 {
+            return Err(Error::NegativeAmount);
+        }
+        if count > self.hardware[tier as usize] {
+            return Err(Error::InsufficientInventory);
+        }
+        let mut updated = self.clone();
+        let mut remaining = count;
+        let mut book = 0;
+        let mut proceeds = 0;
+        updated.assets.retain(|asset| {
+            if asset.tier == tier && remaining > 0 {
+                remaining -= 1;
+                book += asset.book_cents;
+                proceeds += asset.resale_cents();
+                false
+            } else {
+                true
+            }
+        });
+        let loss = book - proceeds;
+        updated.hardware[tier as usize] -= count;
+        updated.accounts.equipment -= book;
+        updated.accounts.cash = add(updated.accounts.cash, proceeds)?;
+        updated.accounts.expense = add(updated.accounts.expense, loss)?;
+        *self = updated;
+        Ok(SaleReport {
+            count,
+            proceeds,
+            book_removed: book,
+            loss,
+        })
     }
 
     pub fn allocate(&mut self, mining_percent: u8) -> Result<(), Error> {
@@ -320,7 +431,9 @@ impl Business {
         let mut updated = self.clone();
         updated.day = updated.day.checked_add(1).ok_or(Error::Overflow)?;
         updated.accounts.revenue = add(updated.accounts.revenue, revenue)?;
-        updated.accounts.expense = add(updated.accounts.expense, energy)?;
+        let depreciation = updated.assets.iter_mut().map(Asset::age).sum::<i64>();
+        updated.accounts.equipment -= depreciation;
+        updated.accounts.expense = add(add(updated.accounts.expense, energy)?, depreciation)?;
         let available = add(updated.accounts.cash, revenue)?;
         let payment = available.min(energy);
         updated.accounts.cash = available - payment;
@@ -334,6 +447,7 @@ impl Business {
             inference_revenue,
             energy_cost: energy,
             energy_wh,
+            depreciation,
             effective_power_cents_per_kwh: tariff,
             cash: updated.accounts.cash,
             unpaid: updated.accounts.payable,
@@ -535,6 +649,72 @@ mod tests {
         assert_eq!(high.effective_power_tariff(), 30);
         assert!(low.accounts().balanced());
         assert!(high.accounts().balanced());
+    }
+
+    #[test]
+    fn depreciation_is_noncash_and_resale_is_fifo() {
+        let mut firm = Business::new(1_000_000, 42).unwrap();
+        firm.buy(Hardware::Balanced, 1).unwrap();
+        let before = firm.accounts();
+        let report = firm.advance().unwrap();
+        assert_eq!(report.depreciation, 133);
+        assert_eq!(firm.accounts().equipment(), 119_867);
+        assert_eq!(
+            report.cash,
+            before.cash() + report.mining_revenue + report.inference_revenue - report.energy_cost
+        );
+        firm.buy(Hardware::Balanced, 1).unwrap();
+        assert_eq!(firm.inventory(Hardware::Balanced).oldest_days, 1);
+        let sale = firm.sell(Hardware::Balanced, 1).unwrap();
+        assert_eq!(sale.book_removed, 119_867);
+        assert_eq!(sale.proceeds, 101_886);
+        assert_eq!(sale.loss, 17_981);
+        assert_eq!(firm.inventory(Hardware::Balanced).book_cents, 120_000);
+        assert_eq!(firm.inventory(Hardware::Balanced).oldest_days, 0);
+        assert_eq!(firm.capacity().unwrap(), 30);
+        assert_eq!(firm.installed_watts().unwrap(), 450);
+        assert!(firm.accounts().balanced());
+    }
+
+    #[test]
+    fn resale_rejects_invalid_inventory_and_cannot_create_value() {
+        let mut firm = Business::new(1_000_000, 1).unwrap();
+        firm.buy(Hardware::Entry, 2).unwrap();
+        let before = firm.clone();
+        assert_eq!(
+            firm.sell(Hardware::Entry, 3),
+            Err(Error::InsufficientInventory)
+        );
+        assert_eq!(firm.sell(Hardware::Entry, -1), Err(Error::NegativeAmount));
+        assert_eq!(firm, before);
+        let sale = firm.sell(Hardware::Entry, 2).unwrap();
+        assert_eq!(sale.proceeds, 85_000);
+        assert_eq!(firm.accounts().cash(), 985_000);
+        assert_eq!(firm.accounts().equipment(), 0);
+        assert_eq!(firm.accounts().profit(), -15_000);
+        assert_eq!(firm.capacity().unwrap(), 0);
+        assert!(firm.accounts().balanced());
+    }
+
+    #[test]
+    fn wear_floor_and_inventory_accounting_across_long_run() {
+        let mut firm = Business::new(10_000_000, 5).unwrap();
+        firm.buy(Hardware::Efficient, 2).unwrap();
+        for _ in 0..1_000 {
+            firm.advance().unwrap();
+            assert_eq!(
+                firm.inventory(Hardware::Efficient).book_cents,
+                firm.accounts().equipment()
+            );
+            assert!(firm.accounts().balanced());
+        }
+        let inventory = firm.inventory(Hardware::Efficient);
+        assert_eq!(inventory.book_cents, 96_000);
+        assert_eq!(inventory.oldest_days, 1_000);
+        assert_eq!(firm.advance().unwrap().depreciation, 0);
+        firm.sell(Hardware::Efficient, 2).unwrap();
+        assert_eq!(firm.accounts().equipment(), 0);
+        assert!(firm.accounts().balanced());
     }
 
     #[test]

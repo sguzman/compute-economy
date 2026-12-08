@@ -18,6 +18,7 @@ pub enum Error {
     Insolvent,
     ContractActive,
     GridCapacityExceeded,
+    InsufficientInventory,
 }
 
 impl Ledger {
