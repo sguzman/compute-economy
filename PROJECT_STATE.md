@@ -61,3 +61,6 @@ Owner authorized a one-command local Nix-assisted import. scripts/import-facilit
 ## Nix policy
 Use sguzman/nix-pilot as the authoritative tooling baseline; inspected main flake.nix and flake.lock 2026-12-08: release-26.11 locked revision 8ffbc60b79e394393670d18a3c9a6b3d72aac6eb. Reuse its exact pin for local QA/import packages; no registry-default unstable or arbitrary alternative stable release. Prefer cached/existing tools. No unstable dependency without owner approval.
 Corrected import command: nix shell github:NixOS/nixpkgs/8ffbc60b79e394393670d18a3c9a6b3d72aac6eb#bash github:NixOS/nixpkgs/8ffbc60b79e394393670d18a3c9a6b3d72aac6eb#coreutils github:NixOS/nixpkgs/8ffbc60b79e394393670d18a3c9a6b3d72aac6eb#diffutils github:NixOS/nixpkgs/8ffbc60b79e394393670d18a3c9a6b3d72aac6eb#unzip github:NixOS/nixpkgs/8ffbc60b79e394393670d18a3c9a6b3d72aac6eb#git -c bash -c 'git pull --ff-only && bash scripts/import-facility-art.sh'
+
+## C02 facility binary import completed
+Owner ran the pinned nix-pilot import command successfully; ZIP checksum passed, five PNGs committed and pushed in bc5dc38d49a7e1997a2e31d18e1506ac8305b383. All five paths independently verified on GitHub via contents API. Original artwork archival complete (facility family only); graphical CI with actual artwork and visual/input acceptance remain pending. No additional owner action until batched QA.
