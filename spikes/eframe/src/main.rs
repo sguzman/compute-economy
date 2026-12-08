@@ -100,6 +100,18 @@ impl eframe::App for Dashboard {
                 let view = Overview::from_business(&self.firm).expect("valid firm");
                 ui.heading("Business overview");
                 ui.label(egui::RichText::new("Operations / Daily settlement").weak());
+                let p = self.prefs.theme.palette();
+                egui::Frame::new()
+                    .fill(color(p.panel))
+                    .stroke(egui::Stroke::new(1.0, color(p.border)))
+                    .inner_margin(egui::Margin::same(16))
+                    .show(ui, |ui| {
+                        ui.set_min_width(ui.available_width());
+                        ui.label(egui::RichText::new("COMPUTE INFRASTRUCTURE").small().color(color(p.secondary)));
+                        ui.heading(view.facility.label());
+                        ui.label(format!("{} installed compute units", view.capacity));
+                        ui.label(egui::RichText::new("Facility illustration pending").small().weak());
+                    });
                 ui.columns(3, |cols| {
                     Self::metric(&mut cols[0], "NET ASSETS", money(view.net_assets));
                     Self::metric(&mut cols[1], "LIQUID CAPITAL", money(view.cash.into()));

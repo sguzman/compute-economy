@@ -39,3 +39,6 @@ Bevy baseline run 48116019541 and core run 48116019696 passed. Bevy build 2m22s,
 
 ## D04 owner approval — 2026-12-08
 Owner explicitly chose option B: 2D management with gorgeous rendered 3D artwork, evolving as the company grows and invests, similar in spirit to Business Heroes. No new physical construction system. Confirmed ready for Medium iteration. Updated design, art and interface specs; proposed first bounded asset families and progression rules in docs/ASSET_PLAN.md. Next implement asset-state mapping and polished overview, then generate original comparable facility art for owner review. No art binaries generated or archived by this change. C02 remains active.
+
+## C02 facility presentation mapping
+Added FacilityStage and stable asset keys with capacity boundary and purchase-driven progression tests, plus live facility panel in eframe with explicit artwork-pending fallback. No assets generated or imported yet. CI pending. Next verify both backends and generate comparable original facility art; dashboard composition and QA remain open.

@@ -74,6 +74,44 @@ pub struct Preferences {
     pub density: Density,
 }
 
+/// Presentation-only scale; never changes business economics.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FacilityStage {
+    Empty,
+    Compact,
+    Rack,
+    Expanded,
+}
+
+impl FacilityStage {
+    pub const fn from_capacity(capacity: i64) -> Self {
+        match capacity {
+            ..=0 => Self::Empty,
+            1..=29 => Self::Compact,
+            30..=119 => Self::Rack,
+            _ => Self::Expanded,
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Empty => "Empty workspace",
+            Self::Compact => "Compact operation",
+            Self::Rack => "Rack installation",
+            Self::Expanded => "Expanded facility",
+        }
+    }
+
+    pub const fn asset_key(self) -> &'static str {
+        match self {
+            Self::Empty => "facility-empty",
+            Self::Compact => "facility-compact",
+            Self::Rack => "facility-rack",
+            Self::Expanded => "facility-expanded",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Overview {
     pub cash: i64,
@@ -82,6 +120,7 @@ pub struct Overview {
     pub net_assets: i128,
     pub profit: i128,
     pub capacity: i64,
+    pub facility: FacilityStage,
     pub energy_quote: i64,
     pub mining_quote: i64,
     pub inference_quote: i64,
@@ -93,6 +132,7 @@ impl Overview {
     pub fn from_business(business: &Business) -> Result<Self, Error> {
         let accounts = business.accounts();
         let market = business.market();
+        let capacity = business.capacity()?;
         Ok(Self {
             cash: accounts.cash(),
             equipment: accounts.equipment(),
@@ -100,7 +140,8 @@ impl Overview {
             net_assets: i128::from(accounts.cash()) + i128::from(accounts.equipment())
                 - i128::from(accounts.payable()),
             profit: accounts.profit(),
-            capacity: business.capacity()?,
+            capacity,
+            facility: FacilityStage::from_capacity(capacity),
             energy_quote: market.power_cents_per_kwh,
             mining_quote: market.mining_cents_per_unit,
             inference_quote: market.inference_cents_per_unit,
@@ -146,6 +187,41 @@ mod tests {
         assert_eq!(view.net_assets, 1_000_000);
         assert_eq!(view.capacity, 60);
         assert_eq!(view.energy_quote, business.market().power_cents_per_kwh);
+    }
+
+    #[test]
+    fn facility_boundaries_and_purchases() {
+        for (capacity, stage) in [
+            (0, FacilityStage::Empty),
+            (1, FacilityStage::Compact),
+            (29, FacilityStage::Compact),
+            (30, FacilityStage::Rack),
+            (119, FacilityStage::Rack),
+            (120, FacilityStage::Expanded),
+            (i64::MAX, FacilityStage::Expanded),
+        ] {
+            assert_eq!(FacilityStage::from_capacity(capacity), stage);
+        }
+        let mut business = Business::new(1_000_000, 42).unwrap();
+        assert_eq!(
+            Overview::from_business(&business).unwrap().facility,
+            FacilityStage::Empty
+        );
+        business.buy(Hardware::Entry, 1).unwrap();
+        assert_eq!(
+            Overview::from_business(&business).unwrap().facility,
+            FacilityStage::Compact
+        );
+        business.buy(Hardware::Balanced, 1).unwrap();
+        assert_eq!(
+            Overview::from_business(&business).unwrap().facility,
+            FacilityStage::Rack
+        );
+        business.buy(Hardware::Balanced, 3).unwrap();
+        assert_eq!(
+            Overview::from_business(&business).unwrap().facility,
+            FacilityStage::Expanded
+        );
     }
 
     #[test]
