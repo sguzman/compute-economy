@@ -42,3 +42,6 @@ Owner explicitly chose option B: 2D management with gorgeous rendered 3D artwork
 
 ## C02 facility presentation mapping
 Added FacilityStage and stable asset keys with capacity boundary and purchase-driven progression tests, plus live facility panel in eframe with explicit artwork-pending fallback. No assets generated or imported yet. CI pending. Next verify both backends and generate comparable original facility art; dashboard composition and QA remain open.
+
+## C02 facility concept asset preparation
+Generated four-stage architectural concept sheet, cropped four PNGs, packaged original and crops into facility-assets.zip (conversation artifact). SHA-256 and provenance in docs/FACILITY_ART_PROVENANCE.md. Binary transfer into repository not available through current container/connector route; do not claim archival. Next implement texture loading with fallback and batch asset import/visual QA. No additional game mechanics.
