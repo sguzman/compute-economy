@@ -42,6 +42,17 @@ pub struct Market {
     pub inference_demand: i64,
 }
 
+/// Provisional fixed tariff: 24 cents/kWh for 30 settlements.
+/// The contract has no upfront fee and cannot be cancelled early.
+pub const FIXED_TARIFF_CENTS: i64 = 24;
+pub const FIXED_TERM_DAYS: u8 = 30;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PowerContract {
+    pub cents_per_kwh: i64,
+    pub days_remaining: u8,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Accounts {
     cash: i64,
@@ -84,6 +95,7 @@ pub struct DailyReport {
     pub mining_revenue: i64,
     pub inference_revenue: i64,
     pub energy_cost: i64,
+    pub effective_power_cents_per_kwh: i64,
     pub cash: i64,
     pub unpaid: i64,
 }
@@ -96,6 +108,7 @@ pub struct Business {
     accounts: Accounts,
     hardware: [i64; 3],
     mining_percent: u8,
+    power_contract: Option<PowerContract>,
 }
 
 fn add(a: i64, b: i64) -> Result<i64, Error> {
@@ -143,11 +156,35 @@ impl Business {
             },
             hardware: [0; 3],
             mining_percent: 50,
+            power_contract: None,
         })
     }
 
     pub fn market(&self) -> Market {
         self.market
+    }
+
+    pub fn power_contract(&self) -> Option<PowerContract> {
+        self.power_contract
+    }
+
+    pub fn effective_power_tariff(&self) -> i64 {
+        self.power_contract
+            .map_or(self.market.power_cents_per_kwh, |c| c.cents_per_kwh)
+    }
+
+    pub fn sign_fixed_power_contract(&mut self) -> Result<(), Error> {
+        if self.insolvent() {
+            return Err(Error::Insolvent);
+        }
+        if self.power_contract.is_some() {
+            return Err(Error::ContractActive);
+        }
+        self.power_contract = Some(PowerContract {
+            cents_per_kwh: FIXED_TARIFF_CENTS,
+            days_remaining: FIXED_TERM_DAYS,
+        });
+        Ok(())
     }
 
     pub fn accounts(&self) -> Accounts {
@@ -223,7 +260,8 @@ impl Business {
             let idle = watts / 5;
             add(idle, mul(watts - idle, used)? / capacity)?
         };
-        let energy_numerator = mul(mul(active_watts, 24)?, self.market.power_cents_per_kwh)?;
+        let tariff = self.effective_power_tariff();
+        let energy_numerator = mul(mul(active_watts, 24)?, tariff)?;
         let energy = add(energy_numerator, 999)? / 1000;
         let mining_revenue = mul(mining, self.market.mining_cents_per_unit)?;
         let inference_revenue = mul(inference, self.market.inference_cents_per_unit)?;
@@ -244,9 +282,16 @@ impl Business {
             mining_revenue,
             inference_revenue,
             energy_cost: energy,
+            effective_power_cents_per_kwh: tariff,
             cash: updated.accounts.cash,
             unpaid: updated.accounts.payable,
         };
+        if let Some(contract) = &mut updated.power_contract {
+            contract.days_remaining -= 1;
+            if contract.days_remaining == 0 {
+                updated.power_contract = None;
+            }
+        }
         updated.market = next_market(&mut updated.rng);
         *self = updated;
         Ok(report)
@@ -325,6 +370,61 @@ mod tests {
         let prior = firm.clone();
         assert_eq!(firm.advance(), Err(Error::Insolvent));
         assert_eq!(firm, prior);
+    }
+
+    #[test]
+    fn fixed_tariff_hedges_spot_prices_without_changing_market_replay() {
+        let mut spot = Business::new(1_000_000, 42).unwrap();
+        spot.buy(Hardware::Balanced, 2).unwrap();
+        spot.allocate(100).unwrap();
+        let mut fixed = spot.clone();
+        fixed.sign_fixed_power_contract().unwrap();
+        let prior = fixed.clone();
+        assert_eq!(
+            fixed.sign_fixed_power_contract(),
+            Err(Error::ContractActive)
+        );
+        assert_eq!(fixed, prior);
+        for day in 1..=30 {
+            let a = spot.advance().unwrap();
+            let b = fixed.advance().unwrap();
+            assert_eq!(a.market, b.market);
+            assert_eq!(a.mining_revenue, b.mining_revenue);
+            assert_eq!(b.effective_power_cents_per_kwh, FIXED_TARIFF_CENTS);
+            assert_eq!(b.energy_cost, 519);
+            assert!(fixed.accounts().balanced());
+            let remaining = if day == 30 { None } else { Some(30 - day) };
+            assert_eq!(fixed.power_contract().map(|c| c.days_remaining), remaining);
+        }
+        let a = spot.advance().unwrap();
+        let b = fixed.advance().unwrap();
+        assert_eq!(a.energy_cost, b.energy_cost);
+        fixed.sign_fixed_power_contract().unwrap();
+    }
+
+    #[test]
+    fn fixed_tariff_can_help_or_hurt_and_empty_days_count() {
+        let mut spot = Business::new(1_000_000, 0).unwrap();
+        spot.buy(Hardware::Entry, 1).unwrap();
+        spot.allocate(100).unwrap();
+        for tariff in [5, 40] {
+            let mut fixed = spot.clone();
+            fixed.market.power_cents_per_kwh = tariff;
+            fixed.sign_fixed_power_contract().unwrap();
+            let mut variable = spot.clone();
+            variable.market.power_cents_per_kwh = tariff;
+            let a = variable.advance().unwrap();
+            let b = fixed.advance().unwrap();
+            assert_eq!(a.energy_cost, 6 * tariff);
+            assert_eq!(b.energy_cost, 144);
+            assert!(variable.accounts().balanced());
+            assert!(fixed.accounts().balanced());
+        }
+        let mut empty = Business::new(0, 2).unwrap();
+        empty.sign_fixed_power_contract().unwrap();
+        let report = empty.advance().unwrap();
+        assert_eq!(report.energy_cost, 0);
+        assert_eq!(empty.power_contract().unwrap().days_remaining, 29);
     }
 
     #[test]

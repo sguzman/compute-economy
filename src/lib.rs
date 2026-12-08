@@ -16,6 +16,7 @@ pub enum Error {
     InsufficientCash,
     InvalidAllocation,
     Insolvent,
+    ContractActive,
 }
 
 impl Ledger {
