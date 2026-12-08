@@ -24,3 +24,6 @@ Run 47867832986 passed native Cargo build and Xvfb launch/capture; core run 4786
 
 ## C02 2026-12-08 verification
 Core run 47875968998 and UI run 47875968838 passed for 95e3513; all 12 screenshot captures completed, artifact 16089520502 (expires 2027-03-07). Actual images not yet individually inspected or archived. Resolved lock recovered from successful job log (887 base64 chunks) and pinned in repository. UI workflow no longer regenerates lock; separate Forge graphical build added, pending. Next inspect visual matrix, archive representative screenshots, verify graphical Forge and compare Bevy. No production renderer decision or visual QA claim.
+
+## C02 locked graphical build evidence
+Run 48096410757 passed both eframe and forge-eframe jobs on f4482ac; core run 48096410847 passed. Forge plugin matched rustc; build 34.69s, 175 Rust units, 28 C/C++ objects, zero cached units; no reported LLVM fallback in inspected logs. This is not a controlled benchmark. Added Forge-built executable launch and screenshot smoke test; pending. Latest Cargo visual matrix artifact 16184715207; individual inspection and durable screenshot archival remain outstanding. Bevy comparison pending. No human action required yet.
