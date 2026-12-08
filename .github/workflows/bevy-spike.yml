@@ -1,0 +1,50 @@
+name: Bevy renderer baseline
+on:
+  push:
+    paths: ['spikes/bevy/**', '.github/workflows/bevy-spike.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  baseline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libx11-dev libxi-dev libxcursor-dev libxrandr-dev libxkbcommon-dev libxkbcommon-x11-0 mesa-vulkan-drivers libvulkan1 xvfb imagemagick
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            spikes/bevy/target
+          key: bevy-spike-${{ runner.os }}-${{ hashFiles('spikes/bevy/Cargo.toml','spikes/bevy/Cargo.lock','rust-toolchain.toml') }}
+      - name: Resolve candidate lock
+        working-directory: spikes/bevy
+        run: cargo generate-lockfile
+      - name: Compile baseline
+        working-directory: spikes/bevy
+        run: cargo build --locked
+      - name: Capture native window
+        working-directory: spikes/bevy
+        run: |
+          for theme in dark light; do
+            args=""
+            if [ "$theme" = light ]; then args="--light"; fi
+            xvfb-run -a -s '-screen 0 1280x720x24' bash -e -c '
+              export WGPU_BACKEND=vulkan
+              target/debug/compute-economy-bevy-spike $1 &
+              pid=$!
+              trap "kill $pid 2>/dev/null || true" EXIT
+              sleep 8
+              kill -0 "$pid"
+              import -window root "$2"
+            ' capture "$args" "$theme.png"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bevy-baseline
+          path: |
+            spikes/bevy/Cargo.lock
+            spikes/bevy/dark.png
+            spikes/bevy/light.png

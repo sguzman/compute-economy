@@ -30,3 +30,6 @@ Run 48096410757 passed both eframe and forge-eframe jobs on f4482ac; core run 48
 
 ## C02 runtime verification completed
 2026-12-08: UI run 48105585314 passed both jobs, including explicit Forge executable launch and screenshot capture; core run 48105585286 passed. Artifacts: Forge runtime 16188995267, Cargo matrix 16188926115. Next inspect and archive screenshot evidence, compare Bevy, then select renderer. No visual inspection or input QA claimed for this run.
+
+## C02 visual review and Bevy baseline
+Retrieved artifact 16188926115, verified all 12 PNG dimensions and inspected contact sheet. See docs/C02_VISUAL_REVIEW.md for findings: sparse 1080p, comfortable 720p scroll, utility-like styling. Added isolated Bevy 0.16.1 read-only baseline and CI to compare native rendering/build feasibility. Candidate not yet compiled; dependency lock not pinned. No renderer decision. Screenshot binaries not yet permanently archived. Next verify Bevy baseline, preserve visual evidence and make evidence-based renderer choice; then polish/interaction QA.

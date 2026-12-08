@@ -1,0 +1,10 @@
+[package]
+name = "compute-economy-bevy-spike"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license-file = "../../LICENSE"
+
+[dependencies]
+compute-economy = { path = "../.." }
+bevy = { version = "=0.16.1", default-features = false, features = ["bevy_asset", "bevy_color", "bevy_core_pipeline", "bevy_render", "bevy_sprite", "bevy_text", "bevy_ui", "bevy_window", "bevy_winit", "default_font", "x11", "multi_threaded"] }
