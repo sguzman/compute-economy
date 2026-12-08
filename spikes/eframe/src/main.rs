@@ -10,6 +10,7 @@ struct Dashboard {
     day: u64,
     notice: String,
     applied: Option<Preferences>,
+    facility_textures: std::collections::HashMap<&'static str, Option<egui::TextureHandle>>,
 }
 
 fn color(rgb: u32) -> egui::Color32 {
@@ -31,6 +32,7 @@ impl Dashboard {
             day: 0,
             notice: String::new(),
             applied: None,
+            facility_textures: Default::default(),
         }
     }
 
@@ -67,6 +69,19 @@ impl Dashboard {
         self.applied = Some(self.prefs);
     }
 
+    fn facility_texture(&mut self, ctx: &egui::Context, key: &'static str) -> Option<egui::TextureHandle> {
+        self.facility_textures.entry(key).or_insert_with(|| {
+            let root = std::env::var_os("COMPUTE_ECONOMY_ASSETS")
+                .map(std::path::PathBuf::from)
+                .unwrap_or_else(|| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets"));
+            let path = root.join("facility").join(format!("{key}.png"));
+            let decoded = image::open(path).ok()?.into_rgba8();
+            let size = [decoded.width() as usize, decoded.height() as usize];
+            let pixels = egui::ColorImage::from_rgba_unmultiplied(size, decoded.as_raw());
+            Some(ctx.load_texture(key, pixels, egui::TextureOptions::LINEAR))
+        }).clone()
+    }
+
     fn metric(ui: &mut egui::Ui, label: &str, value: String) {
         ui.vertical(|ui| {
             ui.label(egui::RichText::new(label).small().weak());
@@ -101,6 +116,7 @@ impl eframe::App for Dashboard {
                 ui.heading("Business overview");
                 ui.label(egui::RichText::new("Operations / Daily settlement").weak());
                 let p = self.prefs.theme.palette();
+                let texture = self.facility_texture(ctx, view.facility.asset_key());
                 egui::Frame::new()
                     .fill(color(p.panel))
                     .stroke(egui::Stroke::new(1.0, color(p.border)))
@@ -110,7 +126,14 @@ impl eframe::App for Dashboard {
                         ui.label(egui::RichText::new("COMPUTE INFRASTRUCTURE").small().color(color(p.secondary)));
                         ui.heading(view.facility.label());
                         ui.label(format!("{} installed compute units", view.capacity));
-                        ui.label(egui::RichText::new("Facility illustration pending").small().weak());
+                        if let Some(texture) = &texture {
+                            let width = ui.available_width().min(480.0);
+                            let size = texture.size_vec2();
+                            ui.image((texture.id(), egui::vec2(width, width * size.y / size.x)));
+                            ui.label(egui::RichText::new("Illustrative facility · not a literal inventory").small().weak());
+                        } else {
+                            ui.label(egui::RichText::new("Facility illustration unavailable").small().weak());
+                        }
                     });
                 ui.columns(3, |cols| {
                     Self::metric(&mut cols[0], "NET ASSETS", money(view.net_assets));

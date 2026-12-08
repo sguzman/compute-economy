@@ -45,3 +45,6 @@ Added FacilityStage and stable asset keys with capacity boundary and purchase-dr
 
 ## C02 facility concept asset preparation
 Generated four-stage architectural concept sheet, cropped four PNGs, packaged original and crops into facility-assets.zip (conversation artifact). SHA-256 and provenance in docs/FACILITY_ART_PROVENANCE.md. Binary transfer into repository not available through current container/connector route; do not claim archival. Next implement texture loading with fallback and batch asset import/visual QA. No additional game mechanics.
+
+## C02 texture integration
+Added cached native PNG loading by stable facility key, aspect-preserving rendering and explicit missing-art fallback. Uses existing locked image 0.25.10 dependency, enabled directly for PNG; lock root dependency list updated. Optional COMPUTE_ECONOMY_ASSETS points at assets root. CI pending; actual art rendering unverified until binary import. Next verify build, batch binary import and visual QA. No changes to economy.
