@@ -47,6 +47,35 @@ pub struct Market {
 pub const FIXED_TARIFF_CENTS: i64 = 24;
 pub const FIXED_TERM_DAYS: u8 = 30;
 
+/// Fictional regional profiles. Tariff adjustments and grid limits are
+/// provisional game-balance parameters, not real-world market data.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PowerRegion {
+    LowCost,
+    #[default]
+    Standard,
+    HighCapacity,
+}
+
+impl PowerRegion {
+    pub const fn grid_limit_watts(self) -> i64 {
+        match self {
+            Self::LowCost => 5_000,
+            Self::Standard => 20_000,
+            Self::HighCapacity => 100_000,
+        }
+    }
+
+    pub fn tariff(self, benchmark: i64) -> i64 {
+        let adjustment = match self {
+            Self::LowCost => -4,
+            Self::Standard => 0,
+            Self::HighCapacity => 6,
+        };
+        benchmark.saturating_add(adjustment).max(1)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PowerContract {
     pub cents_per_kwh: i64,
@@ -95,6 +124,7 @@ pub struct DailyReport {
     pub mining_revenue: i64,
     pub inference_revenue: i64,
     pub energy_cost: i64,
+    pub energy_wh: i64,
     pub effective_power_cents_per_kwh: i64,
     pub cash: i64,
     pub unpaid: i64,
@@ -109,6 +139,7 @@ pub struct Business {
     hardware: [i64; 3],
     mining_percent: u8,
     power_contract: Option<PowerContract>,
+    region: PowerRegion,
 }
 
 fn add(a: i64, b: i64) -> Result<i64, Error> {
@@ -138,13 +169,19 @@ fn next_market(state: &mut u64) -> Market {
 
 impl Business {
     pub fn new(capital: i64, seed: u64) -> Result<Self, Error> {
+        Self::new_in_region(capital, seed, PowerRegion::Standard)
+    }
+
+    pub fn new_in_region(capital: i64, seed: u64, region: PowerRegion) -> Result<Self, Error> {
         if capital < 0 {
             return Err(Error::NegativeAmount);
         }
         let mut rng = seed;
+        let mut market = next_market(&mut rng);
+        market.power_cents_per_kwh = region.tariff(market.power_cents_per_kwh);
         Ok(Self {
             day: 0,
-            market: next_market(&mut rng),
+            market,
             rng,
             accounts: Accounts {
                 cash: capital,
@@ -157,11 +194,27 @@ impl Business {
             hardware: [0; 3],
             mining_percent: 50,
             power_contract: None,
+            region,
         })
     }
 
     pub fn market(&self) -> Market {
         self.market
+    }
+
+    pub fn region(&self) -> PowerRegion {
+        self.region
+    }
+
+    pub fn installed_watts(&self) -> Result<i64, Error> {
+        let mut total = 0;
+        for (tier, count) in [Hardware::Entry, Hardware::Balanced, Hardware::Efficient]
+            .into_iter()
+            .zip(self.hardware)
+        {
+            total = add(total, mul(tier.watts(), count)?)?;
+        }
+        Ok(total)
     }
 
     pub fn power_contract(&self) -> Option<PowerContract> {
@@ -181,7 +234,7 @@ impl Business {
             return Err(Error::ContractActive);
         }
         self.power_contract = Some(PowerContract {
-            cents_per_kwh: FIXED_TARIFF_CENTS,
+            cents_per_kwh: self.region.tariff(FIXED_TARIFF_CENTS),
             days_remaining: FIXED_TERM_DAYS,
         });
         Ok(())
@@ -223,6 +276,9 @@ impl Business {
         updated.accounts.equipment = add(updated.accounts.equipment, cost)?;
         updated.accounts.cash -= cost;
         updated.capacity()?;
+        if updated.installed_watts()? > updated.region.grid_limit_watts() {
+            return Err(Error::GridCapacityExceeded);
+        }
         *self = updated;
         Ok(())
     }
@@ -245,13 +301,7 @@ impl Business {
         let capacity = self.capacity()?;
         let mining = mul(capacity, i64::from(self.mining_percent))? / 100;
         let inference = (capacity - mining).min(self.market.inference_demand);
-        let mut watts = 0;
-        for (tier, count) in [Hardware::Entry, Hardware::Balanced, Hardware::Efficient]
-            .into_iter()
-            .zip(self.hardware)
-        {
-            watts = add(watts, mul(tier.watts(), count)?)?;
-        }
+        let watts = self.installed_watts()?;
         // Full load for useful work, 20% baseline for idle capacity.
         let used = add(mining, inference)?;
         let active_watts = if capacity == 0 {
@@ -261,7 +311,8 @@ impl Business {
             add(idle, mul(watts - idle, used)? / capacity)?
         };
         let tariff = self.effective_power_tariff();
-        let energy_numerator = mul(mul(active_watts, 24)?, tariff)?;
+        let energy_wh = mul(active_watts, 24)?;
+        let energy_numerator = mul(energy_wh, tariff)?;
         let energy = add(energy_numerator, 999)? / 1000;
         let mining_revenue = mul(mining, self.market.mining_cents_per_unit)?;
         let inference_revenue = mul(inference, self.market.inference_cents_per_unit)?;
@@ -282,6 +333,7 @@ impl Business {
             mining_revenue,
             inference_revenue,
             energy_cost: energy,
+            energy_wh,
             effective_power_cents_per_kwh: tariff,
             cash: updated.accounts.cash,
             unpaid: updated.accounts.payable,
@@ -293,6 +345,8 @@ impl Business {
             }
         }
         updated.market = next_market(&mut updated.rng);
+        updated.market.power_cents_per_kwh =
+            updated.region.tariff(updated.market.power_cents_per_kwh);
         *self = updated;
         Ok(report)
     }
@@ -425,6 +479,62 @@ mod tests {
         let report = empty.advance().unwrap();
         assert_eq!(report.energy_cost, 0);
         assert_eq!(empty.power_contract().unwrap().days_remaining, 29);
+    }
+
+    #[test]
+    fn regional_tariffs_preserve_common_benchmark_and_other_quotes() {
+        let mut low = Business::new_in_region(1_000_000, 42, PowerRegion::LowCost).unwrap();
+        let mut normal = Business::new(1_000_000, 42).unwrap();
+        let mut high = Business::new_in_region(1_000_000, 42, PowerRegion::HighCapacity).unwrap();
+        for firm in [&mut low, &mut normal, &mut high] {
+            firm.buy(Hardware::Balanced, 2).unwrap();
+            firm.allocate(100).unwrap();
+        }
+        for _ in 0..60 {
+            let a = low.advance().unwrap();
+            let b = normal.advance().unwrap();
+            let c = high.advance().unwrap();
+            assert_eq!(
+                a.market.power_cents_per_kwh,
+                b.market.power_cents_per_kwh - 4
+            );
+            assert_eq!(
+                c.market.power_cents_per_kwh,
+                b.market.power_cents_per_kwh + 6
+            );
+            assert_eq!(a.energy_wh, 21_600);
+            assert_eq!(a.energy_wh, b.energy_wh);
+            assert_eq!(b.energy_wh, c.energy_wh);
+            assert_eq!(a.mining_revenue, b.mining_revenue);
+            assert_eq!(b.mining_revenue, c.mining_revenue);
+            assert_eq!(a.market.inference_demand, c.market.inference_demand);
+            assert!(a.energy_cost < b.energy_cost && b.energy_cost < c.energy_cost);
+        }
+        for firm in [&low, &normal, &high] {
+            assert!(firm.accounts().balanced());
+        }
+    }
+
+    #[test]
+    fn grid_limit_rejects_purchase_atomically_and_varies_by_region() {
+        let mut low = Business::new_in_region(10_000_000, 1, PowerRegion::LowCost).unwrap();
+        low.buy(Hardware::Entry, 20).unwrap();
+        assert_eq!(low.installed_watts().unwrap(), 5_000);
+        let before = low.clone();
+        assert_eq!(
+            low.buy(Hardware::Entry, 1),
+            Err(Error::GridCapacityExceeded)
+        );
+        assert_eq!(low, before);
+        let mut high = Business::new_in_region(10_000_000, 1, PowerRegion::HighCapacity).unwrap();
+        high.buy(Hardware::Entry, 21).unwrap();
+        assert_eq!(high.installed_watts().unwrap(), 5_250);
+        low.sign_fixed_power_contract().unwrap();
+        high.sign_fixed_power_contract().unwrap();
+        assert_eq!(low.effective_power_tariff(), 20);
+        assert_eq!(high.effective_power_tariff(), 30);
+        assert!(low.accounts().balanced());
+        assert!(high.accounts().balanced());
     }
 
     #[test]

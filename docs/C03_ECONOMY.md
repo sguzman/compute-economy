@@ -11,3 +11,13 @@ C03 may overlap the C02 owner visual acceptance gate. Work within the seven appr
 ## First increment: power contract
 
 The existing daily spot tariff remains available by default. A firm can elect a 30-settlement contract at 24 cents/kWh, no upfront fee, no early termination or stacking. It pays actual consumption at the fixed rate until expiry; empty days count. Spot prices continue to evolve using the same RNG sequence. This is a provisional game-balance assumption, not a real tariff or a calibrated equilibrium. It makes energy risk management a meaningful player choice without introducing contract pricing complexity. The effective tariff is included in the daily report. Region, capacity limits and native controls are not yet implemented. Native integration belongs to C04.
+
+## Second increment: regional power tradeoffs
+
+| Region | Spot adjustment | Fixed tariff | Installed grid limit |
+|---|---:|---:|---:|
+| LowCost | -4 cents/kWh | 20 cents/kWh | 5 kW |
+| Standard (default) | 0 | 24 cents/kWh | 20 kW |
+| HighCapacity | +6 cents/kWh | 30 cents/kWh | 100 kW |
+
+Founding-region choice is immutable for this increment. Capacity limits apply to rated installed hardware watts, not merely the day's usage; a rejected purchase leaves the business unchanged. The default benchmark and other quotes retain the same seeded RNG sequence. Firms with the same seed have the same benchmark but regional adjustments; a single authoritative multi-firm market and endogenous supply/demand are still upcoming. Daily reports now expose actual integer watt-hours consumed, and billed cents are rounded up as before. This changes the default maximum hardware scale; legacy small operations are unaffected. All constants are provisional. No UI region chooser yet.

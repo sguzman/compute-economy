@@ -17,6 +17,7 @@ pub enum Error {
     InvalidAllocation,
     Insolvent,
     ContractActive,
+    GridCapacityExceeded,
 }
 
 impl Ledger {
