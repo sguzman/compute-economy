@@ -1,7 +1,5 @@
 name: Bevy renderer baseline
 on:
-  push:
-    paths: ['spikes/bevy/**', '.github/workflows/bevy-spike.yml']
   workflow_dispatch:
 permissions:
   contents: read
