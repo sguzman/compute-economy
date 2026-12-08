@@ -54,3 +54,6 @@ Moved financial metrics above facility artwork, added themed metric cards and tw
 
 ## C02 dashboard CI verified
 Core run 48138243183 and UI run 48138242706 passed on c1fb97d, covering texture integration and composition. Missing-art startup smoke passed; no actual production PNGs in Git, no textured screenshot or interaction acceptance yet. Next batch asset import and visual QA; avoid additional speculative layout changes until actual artwork is visible.
+
+## C02 asset import handoff
+Owner authorized a one-command local Nix-assisted import. scripts/import-facility-art.sh verifies the exact supplied ZIP SHA-256, extracts into a temporary directory, refuses differing existing artwork or unrelated staged changes, commits only five named files and pushes main to the expected origin. The UI workflow now triggers on facility asset changes. Import and textured CI still pending; do not claim final QA. Owner command: nix shell nixpkgs#bash nixpkgs#coreutils nixpkgs#diffutils nixpkgs#unzip nixpkgs#git -c bash -c 'git pull --ff-only && bash scripts/import-facility-art.sh'.

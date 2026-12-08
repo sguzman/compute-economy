@@ -1,7 +1,7 @@
 name: UI renderer spike
 on:
   push:
-    paths: ['spikes/eframe/**', 'src/**', '.github/workflows/ui-spike.yml']
+    paths: ['spikes/eframe/**', 'src/**', 'assets/facility/**', '.github/workflows/ui-spike.yml']
   workflow_dispatch:
 permissions:
   contents: read
