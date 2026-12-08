@@ -18,18 +18,9 @@ jobs:
             ~/.cargo/git
             spikes/eframe/target
           key: ui-eframe-${{ runner.os }}-${{ hashFiles('spikes/eframe/Cargo.toml', 'spikes/eframe/Cargo.lock', 'rust-toolchain.toml') }}
-      - name: Resolve candidate dependency lock
-        working-directory: spikes/eframe
-        run: cargo generate-lockfile
       - name: Build reference candidate
         working-directory: spikes/eframe
         run: cargo build --locked
-      - name: Emit resolved lock for repository pinning
-        working-directory: spikes/eframe
-        run: |
-          echo LOCK_BEGIN
-          base64 -w 120 Cargo.lock | sed 's/^/LOCK_DATA /'
-          echo LOCK_END
       - name: Capture theme and density matrix
         working-directory: spikes/eframe
         run: |
@@ -61,3 +52,25 @@ jobs:
           path: |
             spikes/eframe/Cargo.lock
             spikes/eframe/screenshots/
+
+  forge-eframe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libgl1-mesa-dev libxkbcommon-dev libxkbcommon-x11-0 libx11-dev libxi-dev libxcursor-dev libxrandr-dev xvfb imagemagick
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.forge/store
+          key: forge-ui-v0.1.6-${{ runner.os }}-${{ hashFiles('spikes/eframe/Cargo.lock', 'rust-toolchain.toml') }}
+      - name: Install pinned Forge
+        run: |
+          curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/0xtlt/forge/v0.1.6/install.sh -o /tmp/install-forge.sh
+          sh /tmp/install-forge.sh --version v0.1.6
+          echo "$HOME/.forge/bin" >> "$GITHUB_PATH"
+      - run: forge doctor
+      - name: Build graphical candidate with Forge
+        working-directory: spikes/eframe
+        run: forge build --locked
