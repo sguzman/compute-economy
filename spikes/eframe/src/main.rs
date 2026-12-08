@@ -117,29 +117,45 @@ impl eframe::App for Dashboard {
                 ui.label(egui::RichText::new("Operations / Daily settlement").weak());
                 let p = self.prefs.theme.palette();
                 let texture = self.facility_texture(ctx, view.facility.asset_key());
+                ui.columns(3, |cols| {
+                    for (col, (label, value)) in cols.iter_mut().zip([
+                        ("NET ASSETS", money(view.net_assets)),
+                        ("LIQUID CAPITAL", money(view.cash.into())),
+                        ("OPERATING PROFIT", money(view.profit)),
+                    ]) {
+                        egui::Frame::new()
+                            .fill(color(p.panel))
+                            .stroke(egui::Stroke::new(1.0, color(p.border)))
+                            .inner_margin(egui::Margin::same(12))
+                            .show(col, |ui| {
+                                ui.set_min_width(ui.available_width());
+                                Self::metric(ui, label, value);
+                            });
+                    }
+                });
                 egui::Frame::new()
                     .fill(color(p.panel))
                     .stroke(egui::Stroke::new(1.0, color(p.border)))
                     .inner_margin(egui::Margin::same(16))
                     .show(ui, |ui| {
                         ui.set_min_width(ui.available_width());
-                        ui.label(egui::RichText::new("COMPUTE INFRASTRUCTURE").small().color(color(p.secondary)));
-                        ui.heading(view.facility.label());
-                        ui.label(format!("{} installed compute units", view.capacity));
-                        if let Some(texture) = &texture {
-                            let width = ui.available_width().min(480.0);
-                            let size = texture.size_vec2();
-                            ui.image((texture.id(), egui::vec2(width, width * size.y / size.x)));
-                            ui.label(egui::RichText::new("Illustrative facility · not a literal inventory").small().weak());
-                        } else {
-                            ui.label(egui::RichText::new("Facility illustration unavailable").small().weak());
-                        }
+                        ui.columns(2, |cols| {
+                            cols[0].label(egui::RichText::new("COMPUTE INFRASTRUCTURE").small().color(color(p.secondary)));
+                            cols[0].heading(view.facility.label());
+                            cols[0].label(egui::RichText::new(format!("{}", view.capacity)).size(36.0).strong());
+                            cols[0].label("Installed compute units");
+                            cols[0].label(format!("Equipment investment: {}", money(view.equipment.into())));
+                            cols[0].label(format!("Outstanding liabilities: {}", money(view.liabilities.into())));
+                            if let Some(texture) = &texture {
+                                let width = cols[1].available_width().min(420.0);
+                                let size = texture.size_vec2();
+                                cols[1].image((texture.id(), egui::vec2(width, width * size.y / size.x)));
+                                cols[1].label(egui::RichText::new("Representative facility, not literal inventory").small().weak());
+                            } else {
+                                cols[1].label(egui::RichText::new("Facility illustration unavailable").small().weak());
+                            }
+                        });
                     });
-                ui.columns(3, |cols| {
-                    Self::metric(&mut cols[0], "NET ASSETS", money(view.net_assets));
-                    Self::metric(&mut cols[1], "LIQUID CAPITAL", money(view.cash.into()));
-                    Self::metric(&mut cols[2], "OPERATING PROFIT", money(view.profit));
-                });
                 ui.separator();
                 ui.columns(2, |cols| {
                     cols[0].heading("Market quotes");
@@ -164,7 +180,7 @@ impl eframe::App for Dashboard {
                 });
                 ui.separator();
                 ui.heading("Hardware marketplace");
-                egui::Grid::new("hardware").min_col_width(110.0).striped(true).show(ui, |ui| {
+                egui::Grid::new("hardware").min_col_width((ui.available_width() / 5.0 - 20.0).clamp(90.0, 260.0)).striped(true).show(ui, |ui| {
                     ui.strong("Tier");
                     ui.strong("Capacity");
                     ui.strong("Power");

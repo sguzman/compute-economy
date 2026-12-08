@@ -48,3 +48,6 @@ Generated four-stage architectural concept sheet, cropped four PNGs, packaged or
 
 ## C02 texture integration
 Added cached native PNG loading by stable facility key, aspect-preserving rendering and explicit missing-art fallback. Uses existing locked image 0.25.10 dependency, enabled directly for PNG; lock root dependency list updated. Optional COMPUTE_ECONOMY_ASSETS points at assets root. CI pending; actual art rendering unverified until binary import. Next verify build, batch binary import and visual QA. No changes to economy.
+
+## C02 dashboard composition pass
+Moved financial metrics above facility artwork, added themed metric cards and two-column facility panel with actual equipment investment/liabilities; hardware grid expands with viewport. No new economics or artwork binaries. CI and visual inspection pending; narrow-window overflow not yet tested. Next verify texture and composition workflows, import art and batch QA.
