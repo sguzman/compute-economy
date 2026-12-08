@@ -76,3 +76,6 @@ Run 48166728489 and core 48166728419 passed; logs confirm 16 nonblank Cargo capt
 
 ## C02 interaction gate verified; chart and durable evidence pass
 Run 48168243248 and core 48168243170 passed. Native input smoke explicitly confirms purchase to 120 capacity, expanded texture, mouse day 1 and keyboard day 2; nonblank before/after and Forge capture passed. Artifacts 16221241818 and 16220661687. No float inference warnings found in reviewed logs. Added cash-history chart (opening sample and last 30 settled closes, exact cents labels, local scale explicitly marked); test asserts three samples after two actual days. Added compact JPEG archive emission in CI logs for connector-mediated permanent evidence without another owner import. New CI pending. C02 gate still needs font license evidence and visual acceptance; C03 may overlap but no new scope.
+
+## C02 chart and screenshot archival
+Run 48179277031 and core 48179277027 passed on fe4cb8a. Native input test now asserts three cash samples after two settlements. Recovered three compact JPEG captures from CI logs and committed as binary Git blobs under docs/evidence/c02; source run linked in evidence README. Latest screenshots not individually inspected yet. Font licensing and owner visual acceptance remain; C03 can overlap. No human import required.
