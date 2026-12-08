@@ -23,7 +23,15 @@ impl Dashboard {
         let theme = if args.iter().any(|a| a == "--light") { Theme::Light } else { Theme::Dark };
         let density = if args.iter().any(|a| a == "--compact") { Density::Compact } else if args.iter().any(|a| a == "--comfortable") { Density::Comfortable } else { Density::Standard };
         let mut firm = Business::new(1_000_000, 42).unwrap();
-        firm.buy(Hardware::Balanced, 2).unwrap();
+        // QA fixtures use real purchases, not a forced presentation stage.
+        if args.iter().any(|a| a == "--facility-empty") {
+        } else if args.iter().any(|a| a == "--facility-compact") {
+            firm.buy(Hardware::Entry, 1).unwrap();
+        } else if args.iter().any(|a| a == "--facility-expanded") {
+            firm.buy(Hardware::Efficient, 2).unwrap();
+        } else {
+            firm.buy(Hardware::Balanced, 2).unwrap();
+        }
         Self {
             firm,
             prefs: Preferences { theme, density },
@@ -78,6 +86,7 @@ impl Dashboard {
             let decoded = image::open(path).ok()?.into_rgba8();
             let size = [decoded.width() as usize, decoded.height() as usize];
             let pixels = egui::ColorImage::from_rgba_unmultiplied(size, decoded.as_raw());
+            eprintln!("facility-texture-loaded: {key}");
             Some(ctx.load_texture(key, pixels, egui::TextureOptions::LINEAR))
         }).clone()
     }
@@ -98,6 +107,16 @@ impl eframe::App for Dashboard {
                 ui.heading("COMPUTE ECONOMY");
                 ui.separator();
                 ui.label(format!("DAY {:03}", self.day));
+                    if ui.add_enabled(!self.firm.insolvent(), egui::Button::new("Advance day")).clicked() {
+                        match self.firm.allocate(self.allocation).and_then(|_| self.firm.advance()) {
+                            Ok(report) => {
+                                self.day = report.day;
+                                self.last = Some(report);
+                                self.notice.clear();
+                            }
+                            Err(err) => self.notice = format!("{err:?}"),
+                        }
+                    }
                 ui.separator();
                 ui.selectable_value(&mut self.prefs.theme, Theme::Dark, "Dark");
                 ui.selectable_value(&mut self.prefs.theme, Theme::Light, "Light");
@@ -147,7 +166,12 @@ impl eframe::App for Dashboard {
                             cols[0].label(format!("Equipment investment: {}", money(view.equipment.into())));
                             cols[0].label(format!("Outstanding liabilities: {}", money(view.liabilities.into())));
                             if let Some(texture) = &texture {
-                                let width = cols[1].available_width().min(420.0);
+                                let limit = match self.prefs.density {
+                                    Density::Compact => 260.0,
+                                    Density::Standard => 320.0,
+                                    Density::Comfortable => 360.0,
+                                };
+                                let width = cols[1].available_width().min(limit);
                                 let size = texture.size_vec2();
                                 cols[1].image((texture.id(), egui::vec2(width, width * size.y / size.x)));
                                 cols[1].label(egui::RichText::new("Representative facility, not literal inventory").small().weak());
@@ -167,16 +191,7 @@ impl eframe::App for Dashboard {
                     cols[1].label(format!("Capacity: {} units", view.capacity));
                     cols[1].add_enabled(!view.insolvent, egui::Slider::new(&mut self.allocation, 0..=100).text("Mining %"));
                     cols[1].label(format!("Inference allocation: {}%", 100 - self.allocation));
-                    if cols[1].add_enabled(!view.insolvent, egui::Button::new("Advance day")).clicked() {
-                        match self.firm.allocate(self.allocation).and_then(|_| self.firm.advance()) {
-                            Ok(report) => {
-                                self.day = report.day;
-                                self.last = Some(report);
-                                self.notice.clear();
-                            }
-                            Err(err) => self.notice = format!("{err:?}"),
-                        }
-                    }
+
                 });
                 ui.separator();
                 ui.heading("Hardware marketplace");

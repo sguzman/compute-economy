@@ -45,6 +45,22 @@ jobs:
               done
             done
           done
+      - name: Verify all four facility textures
+        working-directory: spikes/eframe
+        run: |
+          for stage in empty compact rack expanded; do
+            args="--facility-$stage --compact"
+            xvfb-run -a -s '-screen 0 1280x720x24' bash -e -c '
+              export LIBGL_ALWAYS_SOFTWARE=1
+              target/debug/compute-economy-ui-spike $1 > "$2.log" 2>&1 &
+              pid=$!
+              trap "kill $pid 2>/dev/null || true" EXIT
+              sleep 3
+              kill -0 "$pid"
+              grep -F "facility-texture-loaded: facility-$3" "$2.log"
+              import -window root "$2.png"
+            ' capture "$args" "screenshots/stage-$stage" "$stage"
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:

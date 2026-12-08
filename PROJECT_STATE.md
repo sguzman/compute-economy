@@ -64,3 +64,6 @@ Corrected import command: nix shell github:NixOS/nixpkgs/8ffbc60b79e394393670d18
 
 ## C02 facility binary import completed
 Owner ran the pinned nix-pilot import command successfully; ZIP checksum passed, five PNGs committed and pushed in bc5dc38d49a7e1997a2e31d18e1506ac8305b383. All five paths independently verified on GitHub via contents API. Original artwork archival complete (facility family only); graphical CI with actual artwork and visual/input acceptance remain pending. No additional owner action until batched QA.
+
+## C02 textured review and targeted QA
+Run 48155256751 and core 48155256739 passed with imported artwork. Retrieved artifact 16212661585, decoded all 12 screenshots at expected dimensions, inspected contact sheet and full-size 1280x720 dark-standard: rack artwork visibly renders in both themes and all densities; large empty facility panel, tiny captions and 720p scrolling hide purchases/settlement. Moved Advance day into persistent toolbar and reduced artwork bounds by density, added real-purchase QA startup fixtures for each facility stage and CI log assertion of decoded texture plus screenshot. These changes await CI; no claim of interaction acceptance. Screenshot archive remains expiring CI artifact. Next inspect stage matrix, assess revised layout and batch keyboard/mouse QA.
