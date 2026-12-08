@@ -36,3 +36,6 @@ Retrieved artifact 16188926115, verified all 12 PNG dimensions and inspected con
 
 ## C02 renderer selection
 Bevy baseline run 48116019541 and core run 48116019696 passed. Bevy build 2m22s, float inference warning, both captures succeeded; screenshots not inspected. Selected eframe/Glow for initial release based on verified interactive functionality, locked dependency tree and Forge runtime, not a controlled performance comparison. See docs/RENDERER_DECISION.md. Bevy CI manual only. Next polish eframe dashboard and archive representative evidence, then visual/input QA. C02 not complete.
+
+## D04 owner approval — 2026-12-08
+Owner explicitly chose option B: 2D management with gorgeous rendered 3D artwork, evolving as the company grows and invests, similar in spirit to Business Heroes. No new physical construction system. Confirmed ready for Medium iteration. Updated design, art and interface specs; proposed first bounded asset families and progression rules in docs/ASSET_PLAN.md. Next implement asset-state mapping and polished overview, then generate original comparable facility art for owner review. No art binaries generated or archived by this change. C02 remains active.

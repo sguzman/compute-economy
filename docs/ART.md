@@ -15,3 +15,6 @@ Candidate fonts: Inter for UI, IBM Plex Mono for financial figures, Space Grotes
 
 ## First screen
 Persistent navigation: Overview, Hardware, Markets, Companies, Research. Top bar: date, pause, advance day, theme and density controls. Overview: cash, net assets, operating profit, utilization, daily energy quote, allocation control, hardware purchase table and settlement history. Use actual engine data for native implementation; illustrative prototype values must be labeled. Screen layouts target 1280x720 and 1920x1080. Avoid decorative art obscuring functional content. 
+
+## D04 — Approved 2026-12-08: rendered 3D artwork in a 2D management game
+Owner selected option B: rich pre-rendered 3D-style artwork, evolving and scaling as the business grows, in the spirit of Business Heroes. No navigable 3D world or physical placement mechanics. Eframe remains the selected UI renderer. Art is a separate presentation layer; it must not imply ownership or capacity the simulation does not support. Use consistent camera, geometry, material language and lighting across progression variants. Theme changes affect UI chrome; artwork must work in either theme.
