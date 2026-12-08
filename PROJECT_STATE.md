@@ -51,3 +51,6 @@ Added cached native PNG loading by stable facility key, aspect-preserving render
 
 ## C02 dashboard composition pass
 Moved financial metrics above facility artwork, added themed metric cards and two-column facility panel with actual equipment investment/liabilities; hardware grid expands with viewport. No new economics or artwork binaries. CI and visual inspection pending; narrow-window overflow not yet tested. Next verify texture and composition workflows, import art and batch QA.
+
+## C02 dashboard CI verified
+Core run 48138243183 and UI run 48138242706 passed on c1fb97d, covering texture integration and composition. Missing-art startup smoke passed; no actual production PNGs in Git, no textured screenshot or interaction acceptance yet. Next batch asset import and visual QA; avoid additional speculative layout changes until actual artwork is visible.
