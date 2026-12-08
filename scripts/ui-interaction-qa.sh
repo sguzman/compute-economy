@@ -31,6 +31,13 @@ wait_for '^facility-texture-loaded: facility-expanded$'
 click_control advance
 wait_for '^qa-day: 1$'
 xdotool key space
-wait_for '^qa-day: 2$'
+wait_for '^qa-day: 2
+bash ../../scripts/capture-ui.sh "$pid" screenshots/interaction-after.png
+echo 'Native input checks passed: purchase, artwork transition, mouse advance, keyboard advance.'
+
+wait_for '^qa-cash-samples: 3
+bash ../../scripts/capture-ui.sh "$pid" screenshots/interaction-after.png
+echo 'Native input checks passed: purchase, artwork transition, mouse advance, keyboard advance.'
+
 bash ../../scripts/capture-ui.sh "$pid" screenshots/interaction-after.png
 echo 'Native input checks passed: purchase, artwork transition, mouse advance, keyboard advance.'

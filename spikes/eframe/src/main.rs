@@ -11,6 +11,7 @@ struct Dashboard {
     notice: String,
     applied: Option<Preferences>,
     qa_trace: bool,
+    cash_history: std::collections::VecDeque<(u64, i64)>,
     facility_textures: std::collections::HashMap<&'static str, Option<egui::TextureHandle>>,
 }
 
@@ -33,6 +34,7 @@ impl Dashboard {
         } else {
             firm.buy(Hardware::Balanced, 2).unwrap();
         }
+        let cash_history = std::collections::VecDeque::from([(0, firm.accounts().cash())]);
         Self {
             firm,
             prefs: Preferences { theme, density },
@@ -42,6 +44,7 @@ impl Dashboard {
             notice: String::new(),
             applied: None,
             qa_trace: args.iter().any(|arg| arg == "--qa-trace"),
+            cash_history,
             facility_textures: Default::default(),
         }
     }
@@ -100,6 +103,38 @@ impl Dashboard {
         }
     }
 
+    fn cash_chart(&self, ui: &mut egui::Ui) {
+        let p = self.prefs.theme.palette();
+        ui.label(egui::RichText::new("CASH HISTORY · DAILY CLOSE").small().color(color(p.secondary)));
+        let first = self.cash_history.front().expect("opening sample");
+        let last = self.cash_history.back().expect("opening sample");
+        ui.horizontal_wrapped(|ui| {
+            ui.label(format!("Day {}: {}", last.0, money(last.1.into())));
+            ui.label(egui::RichText::new(format!("Change: {}", money(i128::from(last.1) - i128::from(first.1)))).weak());
+        });
+        let width = ui.available_width().clamp(100.0, 460.0);
+        let (response, painter) = ui.allocate_painter(egui::vec2(width, 66.0), egui::Sense::hover());
+        let rect = response.rect.shrink(4.0);
+        let lo = self.cash_history.iter().map(|s| s.1).min().unwrap();
+        let hi = self.cash_history.iter().map(|s| s.1).max().unwrap();
+        let span = (i128::from(hi) - i128::from(lo)).max(1) as f64;
+        let count = self.cash_history.len();
+        let points: Vec<_> = self.cash_history.iter().enumerate().map(|(i, (_, cents))| {
+            let x = if count == 1 { 0.5 } else { i as f32 / (count - 1) as f32 };
+            let y = if hi == lo { 0.5 } else { ((i128::from(*cents) - i128::from(lo)) as f64 / span) as f32 };
+            egui::pos2(rect.left() + rect.width() * x, rect.bottom() - rect.height() * y)
+        }).collect();
+        painter.line_segment([rect.left_bottom(), rect.right_bottom()], egui::Stroke::new(1.0_f32, color(p.border)));
+        if points.len() > 1 {
+            painter.add(egui::Shape::line(points.clone(), egui::Stroke::new(2.0_f32, color(p.accent))));
+        }
+        for point in points {
+            painter.circle_filled(point, 2.5, color(p.accent));
+        }
+        response.on_hover_text(format!("Range: {} to {} · days {}–{} · local scale", money(lo.into()), money(hi.into()), first.0, last.0));
+        ui.label(egui::RichText::new(if count == 1 { "Advance days to build history." } else { "Local range · up to 30 settled days" }).small().weak());
+    }
+
     fn metric(ui: &mut egui::Ui, label: &str, value: String) {
         ui.vertical(|ui| {
             ui.label(egui::RichText::new(label).small().weak());
@@ -123,6 +158,9 @@ impl eframe::App for Dashboard {
                         match self.firm.allocate(self.allocation).and_then(|_| self.firm.advance()) {
                             Ok(report) => {
                                 self.day = report.day;
+                                self.cash_history.push_back((self.day, self.firm.accounts().cash()));
+                                if self.cash_history.len() > 31 { self.cash_history.pop_front(); }
+                                if self.qa_trace { eprintln!("qa-cash-samples: {}", self.cash_history.len()); }
                                 if self.qa_trace { eprintln!("qa-day: {}", self.day); }
                                 self.last = Some(report);
                                 self.notice.clear();
@@ -178,6 +216,7 @@ impl eframe::App for Dashboard {
                             cols[0].label("Installed compute units");
                             cols[0].label(format!("Equipment investment: {}", money(view.equipment.into())));
                             cols[0].label(format!("Outstanding liabilities: {}", money(view.liabilities.into())));
+                            self.cash_chart(&mut cols[0]);
                             if let Some(texture) = &texture {
                                 let limit = match self.prefs.density {
                                     Density::Compact => 260.0,
