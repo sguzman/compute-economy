@@ -1,7 +1,7 @@
 name: UI renderer spike
 on:
   push:
-    paths: ['spikes/eframe/**', 'src/**', 'assets/facility/**', 'scripts/capture-ui.sh', '.github/workflows/ui-spike.yml']
+    paths: ['spikes/eframe/**', 'src/**', 'assets/facility/**', 'scripts/capture-ui.sh', 'scripts/ui-interaction-qa.sh', '.github/workflows/ui-spike.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y libgl1-mesa-dev libxkbcommon-dev libxkbcommon-x11-0 libx11-dev libxi-dev libxcursor-dev libxrandr-dev xvfb imagemagick
+      - run: sudo apt-get update && sudo apt-get install -y libgl1-mesa-dev libxkbcommon-dev libxkbcommon-x11-0 libx11-dev libxi-dev libxcursor-dev libxrandr-dev xvfb imagemagick xdotool
       - uses: actions/cache@v4
         with:
           path: |
@@ -57,6 +57,9 @@ jobs:
               grep -F "facility-texture-loaded: facility-$3" "$2.log"
             ' capture "$args" "screenshots/stage-$stage" "$stage"
           done
+      - name: Native mouse and keyboard smoke
+        working-directory: spikes/eframe
+        run: xvfb-run -a -s '-screen 0 1920x1080x24' bash ../../scripts/ui-interaction-qa.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:

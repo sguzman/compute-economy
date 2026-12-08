@@ -10,6 +10,7 @@ struct Dashboard {
     day: u64,
     notice: String,
     applied: Option<Preferences>,
+    qa_trace: bool,
     facility_textures: std::collections::HashMap<&'static str, Option<egui::TextureHandle>>,
 }
 
@@ -40,6 +41,7 @@ impl Dashboard {
             day: 0,
             notice: String::new(),
             applied: None,
+            qa_trace: args.iter().any(|arg| arg == "--qa-trace"),
             facility_textures: Default::default(),
         }
     }
@@ -91,6 +93,13 @@ impl Dashboard {
         }).clone()
     }
 
+    fn trace_control(&self, ui: &egui::Ui, response: &egui::Response, name: &str) {
+        if self.qa_trace && response.enabled() && ui.is_rect_visible(response.rect) {
+            let pos = response.rect.center() * ui.ctx().pixels_per_point();
+            eprintln!("qa-control: {name} {} {}", pos.x.round() as i32, pos.y.round() as i32);
+        }
+    }
+
     fn metric(ui: &mut egui::Ui, label: &str, value: String) {
         ui.vertical(|ui| {
             ui.label(egui::RichText::new(label).small().weak());
@@ -107,10 +116,14 @@ impl eframe::App for Dashboard {
                 ui.heading("COMPUTE ECONOMY");
                 ui.separator();
                 ui.label(format!("DAY {:03}", self.day));
-                    if ui.add_enabled(!self.firm.insolvent(), egui::Button::new("Advance day")).clicked() {
+                    let advance = ui.add_enabled(!self.firm.insolvent(), egui::Button::new("Advance day"));
+                    self.trace_control(ui, &advance, "advance");
+                    if advance.clicked() {
+                        advance.request_focus();
                         match self.firm.allocate(self.allocation).and_then(|_| self.firm.advance()) {
                             Ok(report) => {
                                 self.day = report.day;
+                                if self.qa_trace { eprintln!("qa-day: {}", self.day); }
                                 self.last = Some(report);
                                 self.notice.clear();
                             }
@@ -144,7 +157,7 @@ impl eframe::App for Dashboard {
                     ]) {
                         egui::Frame::new()
                             .fill(color(p.panel))
-                            .stroke(egui::Stroke::new(1.0, color(p.border)))
+                            .stroke(egui::Stroke::new(1.0_f32, color(p.border)))
                             .inner_margin(egui::Margin::same(12))
                             .show(col, |ui| {
                                 ui.set_min_width(ui.available_width());
@@ -154,7 +167,7 @@ impl eframe::App for Dashboard {
                 });
                 egui::Frame::new()
                     .fill(color(p.panel))
-                    .stroke(egui::Stroke::new(1.0, color(p.border)))
+                    .stroke(egui::Stroke::new(1.0_f32, color(p.border)))
                     .inner_margin(egui::Margin::same(16))
                     .show(ui, |ui| {
                         ui.set_min_width(ui.available_width());
@@ -207,9 +220,15 @@ impl eframe::App for Dashboard {
                         ui.label(tier.capacity().to_string());
                         ui.label(format!("{} W", tier.watts()));
                         ui.label(money(tier.cost().into()));
-                        if ui.add_enabled(!view.insolvent && self.firm.accounts().cash() >= tier.cost(), egui::Button::new("Purchase")).clicked() {
+                        let purchase = ui.add_enabled(!view.insolvent && self.firm.accounts().cash() >= tier.cost(), egui::Button::new("Purchase"));
+                        if matches!(tier, Hardware::Efficient) { self.trace_control(ui, &purchase, "purchase-efficient"); }
+                        if purchase.clicked() {
                             self.notice = match self.firm.buy(tier, 1) {
-                                Ok(()) => format!("Purchased {tier:?} equipment"),
+                                Ok(()) => {
+                                    if self.qa_trace { eprintln!("qa-capacity: {}", self.firm.capacity().expect("valid capacity")); }
+                                    ctx.request_repaint();
+                                    format!("Purchased {tier:?} equipment")
+                                },
                                 Err(err) => format!("{err:?}"),
                             };
                         }
