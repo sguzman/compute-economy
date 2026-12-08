@@ -1,7 +1,7 @@
 name: UI renderer spike
 on:
   push:
-    paths: ['spikes/eframe/**', 'src/**', 'assets/facility/**', '.github/workflows/ui-spike.yml']
+    paths: ['spikes/eframe/**', 'src/**', 'assets/facility/**', 'scripts/capture-ui.sh', '.github/workflows/ui-spike.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -38,9 +38,7 @@ jobs:
                   target/debug/compute-economy-ui-spike $1 &
                   pid=$!
                   trap "kill $pid 2>/dev/null || true" EXIT
-                  sleep 3
-                  kill -0 "$pid"
-                  import -window root "$2"
+                  bash ../../scripts/capture-ui.sh "$pid" "$2"
                 ' capture "$args" "screenshots/$size-$theme-$density.png"
               done
             done
@@ -55,10 +53,8 @@ jobs:
               target/debug/compute-economy-ui-spike $1 > "$2.log" 2>&1 &
               pid=$!
               trap "kill $pid 2>/dev/null || true" EXIT
-              sleep 3
-              kill -0 "$pid"
+              bash ../../scripts/capture-ui.sh "$pid" "$2.png"
               grep -F "facility-texture-loaded: facility-$3" "$2.log"
-              import -window root "$2.png"
             ' capture "$args" "screenshots/stage-$stage" "$stage"
           done
       - uses: actions/upload-artifact@v4
@@ -95,15 +91,16 @@ jobs:
         run: |
           xvfb-run -a -s '-screen 0 1280x720x24' bash -e -c '
             export LIBGL_ALWAYS_SOFTWARE=1
-            target/debug/compute-economy-ui-spike &
+            target/debug/compute-economy-ui-spike > forge-overview.log 2>&1 &
             pid=$!
             trap "kill $pid 2>/dev/null || true" EXIT
-            sleep 3
-            kill -0 "$pid"
-            import -window root forge-overview.png
+            bash ../../scripts/capture-ui.sh "$pid" forge-overview.png
+            grep -F "facility-texture-loaded: facility-rack" forge-overview.log
           '
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: forge-eframe-runtime
-          path: spikes/eframe/forge-overview.png
+          path: |
+            spikes/eframe/forge-overview.png
+            spikes/eframe/forge-overview.log

@@ -237,7 +237,7 @@ impl eframe::App for Dashboard {
 
 fn main() -> eframe::Result {
     let large = std::env::args().any(|arg| arg == "--large");
-    let size = if large { [1920.0, 1080.0] } else { [1280.0, 720.0] };
+    let size: [f32; 2] = if large { [1920.0, 1080.0] } else { [1280.0, 720.0] };
     eframe::run_native(
         "Compute Economy — renderer experiment",
         eframe::NativeOptions {
