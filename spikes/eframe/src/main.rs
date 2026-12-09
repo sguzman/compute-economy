@@ -285,6 +285,7 @@ impl Dashboard {
         }
         ui.separator();
         ui.heading("New session");
+        ui.label(format!("Active rules: {}. New games use the calibrated economy.", self.session.ruleset().label()));
         ui.label("Bootstrap: $10,000, empty facility, 30-day objective. Sandbox: $10,000, initial equipment, no deadline.");
         let confirm = ui.checkbox(&mut self.confirm_restart, "Replace current session (unsaved progress discarded)");
         self.trace_control(ui, &confirm, "confirm-restart");
@@ -494,7 +495,7 @@ impl Dashboard {
             cols[1].small("Immediate execution at the displayed quote; no simulated price impact.");
         });
         ui.separator();
-        ui.label(format!("Previous total mining work: {} · Daily coin issuance cap: 100", self.session.world().previous_mining_work()));
+        ui.label(format!("Previous total mining work: {} · Daily coin issuance cap: {}", self.session.world().previous_mining_work(), self.session.world().coin_limit()));
     }
 
     fn finance(&mut self, ui: &mut egui::Ui) {
@@ -720,8 +721,9 @@ impl Dashboard {
                 ui.label(format!("+{} compute · {} W", tier.capacity(), tier.watts()));
                 let firm = &self.session.world().firms()[0];
                 let fits = firm.installed_watts().unwrap_or(i64::MAX).saturating_add(tier.watts()) <= firm.region().grid_limit_watts();
-                let affordable = firm.accounts().cash() >= tier.cost();
-                let purchase = ui.add_enabled(enabled && fits && affordable, egui::Button::new(format!("Install {}", money(tier.cost().into()))));
+                let price = firm.purchase_price(tier);
+                let affordable = firm.accounts().cash() >= price;
+                let purchase = ui.add_enabled(enabled && fits && affordable, egui::Button::new(format!("Install {}", money(price.into()))));
                 if tier == Hardware::Efficient { self.trace_control(ui, &purchase, "purchase-efficient"); }
                 if purchase.clicked() {
                     let old = firm.capacity().unwrap_or(0);

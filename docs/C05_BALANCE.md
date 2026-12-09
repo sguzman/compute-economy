@@ -28,3 +28,6 @@ Core [48371615798](https://github.com/sguzman/compute-economy/actions/runs/48371
 
 ## B02/B03 measured baseline
 See [combined report](C05_B02_B03_REPORT.md), [training CSV](C05_B02_TRAIN.csv), [capital CSV](C05_B03_BASE.csv). Both experimental core runs passed and matched exactly; all prior queued UI passed. Expansion saturation requires depth screen before final rules selection. B03 baseline complete, final balance not yet accepted.
+
+## B02/B03 acceptance and production integration
+[Depth](C05_DEPTH_REPORT.md), [annual holdout](C05_HOLDOUT_REPORT.md), [capital validation](C05_CAP_VALID_REPORT.md) copied from calibration branch. Holdout 48387498584 exact, capital 48392056621 exact 78 rows and 43 tests each; UI passed. Selected profile 160% AI quote, 300% demand, 200 coin cap, Entry $300. New Session games use selected rules; World::new retains original baseline for historical research. Save CE-JOURNAL-3 stores explicit legacy/calibrated rules token; versions 1 and 2 replay legacy, never silently reprice or change existing outcome. Re-encoding upgrades header but not economy. UI uses active purchase price and coin cap and labels rules in Mission. Native regression and legacy compatibility tests pending. B04 still requires Market Shock and Consolidation plus adverse testing.

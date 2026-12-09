@@ -1,11 +1,49 @@
 //! Versioned deterministic command journal for local saves.
 use crate::Error;
-use crate::economy::shared::{World, WorldReport};
+use crate::economy::shared::{Calibration, World, WorldReport};
 use crate::economy::{Hardware, PowerRegion};
 
-const VERSION: &str = "CE-JOURNAL-2";
+const VERSION: &str = "CE-JOURNAL-3";
 const MAX_COMMANDS: usize = 100_000;
 const MAX_BYTES: usize = 4_000_000;
+
+/// The economic rules are part of the save, not a global preference.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ruleset {
+    Legacy,
+    Calibrated,
+}
+
+impl Ruleset {
+    fn calibration(self) -> Calibration {
+        match self {
+            Self::Legacy => Calibration::BASELINE,
+            Self::Calibrated => Calibration::SELECTED,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Legacy => "Legacy economy",
+            Self::Calibrated => "Calibrated economy",
+        }
+    }
+
+    fn token(self) -> &'static str {
+        match self {
+            Self::Legacy => "legacy",
+            Self::Calibrated => "calibrated",
+        }
+    }
+
+    fn parse(token: &str) -> Result<Self, SaveError> {
+        match token {
+            "legacy" => Ok(Self::Legacy),
+            "calibrated" => Ok(Self::Calibrated),
+            _ => Err(SaveError::InvalidFormat),
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
@@ -54,6 +92,7 @@ impl From<Error> for SaveError {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Session {
+    ruleset: Ruleset,
     mode: Mode,
     margins: std::collections::VecDeque<i128>,
     outcome: Outcome,
@@ -69,9 +108,19 @@ pub struct Session {
 
 impl Session {
     pub fn new(capital: i64, seed: u64, region: PowerRegion) -> Result<Self, SaveError> {
-        let world = World::new(capital, seed, region)?;
+        Self::new_with_rules(capital, seed, region, Ruleset::Calibrated)
+    }
+
+    fn new_with_rules(
+        capital: i64,
+        seed: u64,
+        region: PowerRegion,
+        ruleset: Ruleset,
+    ) -> Result<Self, SaveError> {
+        let world = World::with_calibration(capital, seed, region, ruleset.calibration())?;
         let quotes = std::collections::VecDeque::from([(0, world.benchmark())]);
         Ok(Self {
+            ruleset,
             mode: Mode::Sandbox,
             margins: Default::default(),
             outcome: Outcome::Active,
@@ -87,9 +136,17 @@ impl Session {
     }
 
     pub fn bootstrap() -> Result<Self, SaveError> {
-        let mut session = Self::new(1_000_000, 42, PowerRegion::LowCost)?;
+        Self::bootstrap_with_rules(Ruleset::Calibrated)
+    }
+
+    fn bootstrap_with_rules(ruleset: Ruleset) -> Result<Self, SaveError> {
+        let mut session = Self::new_with_rules(1_000_000, 42, PowerRegion::LowCost, ruleset)?;
         session.mode = Mode::Bootstrap;
         Ok(session)
+    }
+
+    pub fn ruleset(&self) -> Ruleset {
+        self.ruleset
     }
 
     pub fn mode(&self) -> Mode {
@@ -216,14 +273,15 @@ impl Session {
     pub fn encode(&self) -> String {
         use std::fmt::Write;
         let mut body = format!(
-            "{VERSION}\n{} {} {} {}\n",
+            "{VERSION}\n{} {} {} {} {}\n",
             self.capital,
             self.seed,
             region_name(self.region),
             match self.mode {
                 Mode::Sandbox => "sandbox",
                 Mode::Bootstrap => "bootstrap",
-            }
+            },
+            self.ruleset.token()
         );
         for command in &self.journal {
             writeln!(&mut body, "{}", command_line(*command)).expect("string write");
@@ -249,17 +307,31 @@ impl Session {
         }
         let mut lines = body.lines();
         let version = lines.next().ok_or(SaveError::InvalidFormat)?;
-        if version != VERSION && version != "CE-JOURNAL-1" {
+        if !matches!(version, VERSION | "CE-JOURNAL-1" | "CE-JOURNAL-2") {
             return Err(SaveError::UnsupportedVersion);
         }
         let header = lines.next().ok_or(SaveError::InvalidFormat)?;
         let fields: Vec<_> = header.split_ascii_whitespace().collect();
         let mut session = match (version, fields.as_slice()) {
             ("CE-JOURNAL-1", [capital, seed, region])
-            | (VERSION, [capital, seed, region, "sandbox"]) => {
-                Self::new(number(capital)?, number(seed)?, parse_region(region)?)?
+            | ("CE-JOURNAL-2", [capital, seed, region, "sandbox"]) => Self::new_with_rules(
+                number(capital)?,
+                number(seed)?,
+                parse_region(region)?,
+                Ruleset::Legacy,
+            )?,
+            ("CE-JOURNAL-2", ["1000000", "42", "low", "bootstrap"]) => {
+                Self::bootstrap_with_rules(Ruleset::Legacy)?
             }
-            (VERSION, ["1000000", "42", "low", "bootstrap"]) => Self::bootstrap()?,
+            (VERSION, [capital, seed, region, "sandbox", rules]) => Self::new_with_rules(
+                number(capital)?,
+                number(seed)?,
+                parse_region(region)?,
+                Ruleset::parse(rules)?,
+            )?,
+            (VERSION, ["1000000", "42", "low", "bootstrap", rules]) => {
+                Self::bootstrap_with_rules(Ruleset::parse(rules)?)?
+            }
             _ => return Err(SaveError::InvalidFormat),
         };
         for line in lines {
@@ -352,6 +424,55 @@ fn parse_command(line: &str) -> Result<Command, SaveError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn old_journals_replay_legacy_rules_and_new_games_use_calibration() {
+        for body in [
+            "CE-JOURNAL-1\n1000000 42 low\nbuy entry 1\nadvance\n",
+            "CE-JOURNAL-2\n1000000 42 low sandbox\nbuy entry 1\nadvance\n",
+        ] {
+            let encoded = format!("{body}CHECK {:016x}\n", checksum(body.as_bytes()));
+            let mut restored = Session::decode(&encoded).unwrap();
+            let mut legacy = World::new(1_000_000, 42, PowerRegion::LowCost).unwrap();
+            legacy.buy(Hardware::Entry, 1).unwrap();
+            legacy.advance().unwrap();
+            assert_eq!(restored.world(), &legacy);
+            assert_eq!(restored.ruleset(), Ruleset::Legacy);
+            assert_eq!(restored.world().coin_limit(), 100);
+            assert_eq!(
+                restored.world().firms()[0].purchase_price(Hardware::Entry),
+                50_000
+            );
+            let mut roundtrip = Session::decode(&restored.encode()).unwrap();
+            for _ in 0..10 {
+                restored.apply(Command::Advance).unwrap();
+                roundtrip.apply(Command::Advance).unwrap();
+                legacy.advance().unwrap();
+                assert_eq!(restored, roundtrip);
+                assert_eq!(restored.world(), &legacy);
+            }
+        }
+        let mut fresh = Session::new(1_000_000, 42, PowerRegion::LowCost).unwrap();
+        assert_eq!(fresh.ruleset(), Ruleset::Calibrated);
+        assert_eq!(fresh.world().coin_limit(), 200);
+        fresh.apply(Command::Buy(Hardware::Entry, 1)).unwrap();
+        assert_eq!(fresh.world().firms()[0].accounts().cash(), 970_000);
+        assert_eq!(fresh.world().firms()[0].accounts().equipment(), 30_000);
+        assert_eq!(Session::decode(&fresh.encode()).unwrap(), fresh);
+    }
+
+    #[test]
+    fn old_bootstrap_journal_preserves_terminal_outcome() {
+        let mut body = String::from("CE-JOURNAL-2\n1000000 42 low bootstrap\n");
+        for _ in 0..30 {
+            body.push_str("advance\n");
+        }
+        let encoded = format!("{body}CHECK {:016x}\n", checksum(body.as_bytes()));
+        let restored = Session::decode(&encoded).unwrap();
+        assert_eq!(restored.ruleset(), Ruleset::Legacy);
+        assert_eq!(restored.outcome(), Outcome::Lost);
+        assert_eq!(Session::decode(&restored.encode()).unwrap(), restored);
+    }
 
     #[test]
     fn save_restores_complete_world_and_future() {
