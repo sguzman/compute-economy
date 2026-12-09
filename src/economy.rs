@@ -143,6 +143,7 @@ pub struct Accounts {
     cash: i64,
     equipment: i64,
     coin_book: i64,
+    debt: i64,
     payable: i64,
     opening_equity: i64,
     revenue: i64,
@@ -162,6 +163,10 @@ impl Accounts {
         self.coin_book
     }
 
+    pub fn debt(&self) -> i64 {
+        self.debt
+    }
+
     pub fn payable(&self) -> i64 {
         self.payable
     }
@@ -172,7 +177,10 @@ impl Accounts {
 
     pub fn balanced(&self) -> bool {
         i128::from(self.cash) + i128::from(self.equipment) + i128::from(self.coin_book)
-            == i128::from(self.payable) + i128::from(self.opening_equity) + self.profit()
+            == i128::from(self.payable)
+                + i128::from(self.debt)
+                + i128::from(self.opening_equity)
+                + self.profit()
     }
 }
 
@@ -189,6 +197,7 @@ pub struct DailyReport {
     pub agent_successes: i64,
     pub agent_revenue: i64,
     pub agent_cost: i64,
+    pub interest_cost: i64,
     pub energy_cost: i64,
     pub energy_wh: i64,
     pub depreciation: i64,
@@ -258,6 +267,7 @@ impl Business {
                 cash: capital,
                 equipment: 0,
                 coin_book: 0,
+                debt: 0,
                 payable: 0,
                 opening_equity: capital,
                 revenue: 0,
@@ -382,6 +392,45 @@ impl Business {
         }
         *self = updated;
         Ok(proceeds)
+    }
+
+    /// Credit ceiling: half of initial equity, with a maximum of $25,000.
+    pub fn credit_limit(&self) -> i64 {
+        (self.accounts.opening_equity / 2).min(2_500_000)
+    }
+
+    pub fn borrow(&mut self, cents: i64) -> Result<(), Error> {
+        if self.insolvent() {
+            return Err(Error::Insolvent);
+        }
+        if cents < 0 {
+            return Err(Error::NegativeAmount);
+        }
+        if cents > self.credit_limit() - self.accounts.debt {
+            return Err(Error::CreditLimitExceeded);
+        }
+        let cash = add(self.accounts.cash, cents)?;
+        self.accounts.cash = cash;
+        self.accounts.debt += cents;
+        Ok(())
+    }
+
+    pub fn repay(&mut self, cents: i64) -> Result<(), Error> {
+        if self.insolvent() {
+            return Err(Error::Insolvent);
+        }
+        if cents < 0 {
+            return Err(Error::NegativeAmount);
+        }
+        if cents > self.accounts.debt {
+            return Err(Error::RepaymentExceedsDebt);
+        }
+        if cents > self.accounts.cash {
+            return Err(Error::InsufficientCash);
+        }
+        self.accounts.cash -= cents;
+        self.accounts.debt -= cents;
+        Ok(())
     }
 
     pub fn accounts(&self) -> Accounts {
@@ -544,7 +593,9 @@ impl Business {
         let agent_revenue = mul(agent_successes, AGENT_SUCCESS_PREMIUM)?;
         let agent_cost = mul(i64::from(self.agent_slots), AGENT_SLOT_COST)?;
         let revenue = add(add(mining_revenue, inference_revenue)?, agent_revenue)?;
-        let operating_bill = add(energy, agent_cost)?;
+        // Five basis points per day, rounded up to the nearest cent.
+        let interest_cost = (self.accounts.debt + 1_999) / 2_000;
+        let operating_bill = add(add(energy, agent_cost)?, interest_cost)?;
         let mut updated = self.clone();
         updated.day = updated.day.checked_add(1).ok_or(Error::Overflow)?;
         updated.accounts.revenue = add(updated.accounts.revenue, revenue)?;
@@ -570,6 +621,7 @@ impl Business {
             agent_successes,
             agent_revenue,
             agent_cost,
+            interest_cost,
             energy_cost: energy,
             energy_wh,
             depreciation,
@@ -889,6 +941,44 @@ mod tests {
         firm.set_agent_slots(20).unwrap();
         let report = firm.advance().unwrap();
         assert_eq!(report.unpaid, 50);
+        assert!(firm.insolvent());
+        assert!(firm.accounts().balanced());
+    }
+
+    #[test]
+    fn borrowing_and_repayment_preserve_equity() {
+        let mut firm = Business::new(1_000_000, 42).unwrap();
+        assert_eq!(firm.credit_limit(), 500_000);
+        firm.borrow(400_000).unwrap();
+        assert_eq!(firm.accounts().cash(), 1_400_000);
+        assert_eq!(firm.accounts().debt(), 400_000);
+        assert_eq!(firm.accounts().profit(), 0);
+        let before = firm.clone();
+        assert_eq!(firm.borrow(100_001), Err(Error::CreditLimitExceeded));
+        assert_eq!(firm.repay(400_001), Err(Error::RepaymentExceedsDebt));
+        assert_eq!(firm, before);
+        let report = firm.advance().unwrap();
+        assert_eq!(report.interest_cost, 200);
+        assert_eq!(firm.accounts().profit(), -200);
+        firm.repay(400_000).unwrap();
+        assert_eq!(firm.accounts().cash(), 999_800);
+        assert_eq!(firm.accounts().debt(), 0);
+        assert_eq!(firm.advance().unwrap().interest_cost, 0);
+        assert!(firm.accounts().balanced());
+    }
+
+    #[test]
+    fn unpaid_interest_is_a_liability_not_created_cash() {
+        let mut firm = Business::new(40_000, 42).unwrap();
+        firm.borrow(10_000).unwrap();
+        firm.buy(Hardware::Entry, 1).unwrap();
+        firm.allocate(100).unwrap();
+        firm.market.power_cents_per_kwh = 40;
+        firm.market.mining_cents_per_unit = 3;
+        let report = firm.advance().unwrap();
+        assert_eq!(report.interest_cost, 5);
+        assert_eq!(report.unpaid, 215);
+        assert_eq!(firm.accounts().debt(), 10_000);
         assert!(firm.insolvent());
         assert!(firm.accounts().balanced());
     }

@@ -136,11 +136,12 @@ impl Overview {
         Ok(Self {
             cash: accounts.cash(),
             equipment: accounts.equipment(),
-            liabilities: accounts.payable(),
+            liabilities: accounts.payable().saturating_add(accounts.debt()),
             net_assets: i128::from(accounts.cash())
                 + i128::from(accounts.equipment())
                 + i128::from(accounts.coin_book())
-                - i128::from(accounts.payable()),
+                - i128::from(accounts.payable())
+                - i128::from(accounts.debt()),
             profit: accounts.profit(),
             capacity,
             facility: FacilityStage::from_capacity(capacity),

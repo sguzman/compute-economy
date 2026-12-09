@@ -20,6 +20,8 @@ pub enum Error {
     GridCapacityExceeded,
     InsufficientInventory,
     AgentLimitExceeded,
+    CreditLimitExceeded,
+    RepaymentExceedsDebt,
 }
 
 impl Ledger {

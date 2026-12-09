@@ -123,6 +123,14 @@ impl World {
         self.exchange_coins
     }
 
+    pub fn borrow(&mut self, cents: i64) -> Result<(), Error> {
+        self.firms[0].borrow(cents)
+    }
+
+    pub fn repay(&mut self, cents: i64) -> Result<(), Error> {
+        self.firms[0].repay(cents)
+    }
+
     pub fn set_agent_slots(&mut self, slots: u8) -> Result<(), Error> {
         self.firms[0].set_agent_slots(slots)
     }
