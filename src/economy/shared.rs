@@ -14,6 +14,23 @@ pub enum Policy {
     Adaptive,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum News {
+    Acquisition { firm: usize, price: i64 },
+    Expansion { firm: usize, hardware: Hardware },
+    Insolvency { firm: usize, unpaid: i64 },
+    InferenceCompetition { requested: i64, served: i64 },
+    MiningCompetition { work: i64, coins: i64 },
+    PowerPrice { previous: i64, current: i64 },
+    CoinPrice { previous: i64, current: i64 },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NewsItem {
+    pub day: u64,
+    pub event: News,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorldReport {
     pub day: u64,
@@ -28,6 +45,7 @@ pub struct WorldReport {
     pub coin_rewards: [i64; FIRM_COUNT],
     pub dividends: [i64; FIRM_COUNT],
     pub rival_expansion: [Option<Hardware>; FIRM_COUNT],
+    pub news: Vec<NewsItem>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,6 +58,7 @@ pub struct World {
     firms: [Business; FIRM_COUNT],
     owned: [bool; FIRM_COUNT],
     acquisition_costs: [i64; FIRM_COUNT],
+    recent_news: Vec<NewsItem>,
 }
 
 fn regional_market(benchmark: Market, region: PowerRegion) -> Market {
@@ -94,6 +113,7 @@ impl World {
             firms,
             owned: [true, false, false, false],
             acquisition_costs: [0; FIRM_COUNT],
+            recent_news: Vec::new(),
         })
     }
 
@@ -107,6 +127,18 @@ impl World {
 
     pub fn firms(&self) -> &[Business; FIRM_COUNT] {
         &self.firms
+    }
+
+    pub fn recent_news(&self) -> &[NewsItem] {
+        &self.recent_news
+    }
+
+    fn publish(&mut self, item: NewsItem) {
+        const LIMIT: usize = 64;
+        if self.recent_news.len() == LIMIT {
+            self.recent_news.remove(0);
+        }
+        self.recent_news.push(item);
     }
 
     pub fn owns(&self, index: usize) -> bool {
@@ -148,6 +180,10 @@ impl World {
         self.firms[0].accounts.investment = investment;
         self.owned[index] = true;
         self.acquisition_costs[index] = price;
+        self.publish(NewsItem {
+            day: self.day,
+            event: News::Acquisition { firm: index, price },
+        });
         Ok(price)
     }
 
@@ -340,7 +376,7 @@ impl World {
             super::add(updated.firms[0].accounts.cash, dividend_income)?;
         updated.firms[0].accounts.revenue =
             super::add(updated.firms[0].accounts.revenue, dividend_income)?;
-        let report = WorldReport {
+        let mut report = WorldReport {
             day,
             benchmark: self.benchmark,
             settlements,
@@ -349,6 +385,7 @@ impl World {
             coin_rewards,
             dividends,
             rival_expansion,
+            news: Vec::new(),
             inference_requested: requests.iter().sum(),
             inference_served: settlements
                 .iter()
@@ -362,6 +399,71 @@ impl World {
         updated.day = day;
         updated.previous_mining_work = report.mining_work;
         updated.benchmark = next_market(&mut updated.rng);
+        for (index, expansion) in rival_expansion.iter().enumerate() {
+            if let Some(hardware) = expansion {
+                report.news.push(NewsItem {
+                    day,
+                    event: News::Expansion {
+                        firm: index,
+                        hardware: *hardware,
+                    },
+                });
+            }
+            if let Some(settlement) = settlements[index] {
+                if settlement.unpaid > 0 {
+                    report.news.push(NewsItem {
+                        day,
+                        event: News::Insolvency {
+                            firm: index,
+                            unpaid: settlement.unpaid,
+                        },
+                    });
+                }
+            }
+        }
+        if report.inference_requested > report.inference_served {
+            report.news.push(NewsItem {
+                day,
+                event: News::InferenceCompetition {
+                    requested: report.inference_requested,
+                    served: report.inference_served,
+                },
+            });
+        }
+        if report.mining_work > report.coins_issued {
+            report.news.push(NewsItem {
+                day,
+                event: News::MiningCompetition {
+                    work: report.mining_work,
+                    coins: report.coins_issued,
+                },
+            });
+        }
+        let power = self.benchmark.power_cents_per_kwh;
+        let next_power = updated.benchmark.power_cents_per_kwh;
+        if (next_power - power).abs() >= 10 {
+            report.news.push(NewsItem {
+                day,
+                event: News::PowerPrice {
+                    previous: power,
+                    current: next_power,
+                },
+            });
+        }
+        let coin = self.benchmark.mining_cents_per_unit;
+        let next_coin = updated.benchmark.mining_cents_per_unit;
+        if (next_coin - coin).abs() >= 5 {
+            report.news.push(NewsItem {
+                day,
+                event: News::CoinPrice {
+                    previous: coin,
+                    current: next_coin,
+                },
+            });
+        }
+        for item in &report.news {
+            updated.publish(*item);
+        }
         for firm in &mut updated.firms {
             if !firm.insolvent() {
                 firm.market = regional_market(updated.benchmark, firm.region());
@@ -382,6 +484,63 @@ mod tests {
         assert_eq!(distribute([10; 4], 3, 0), [1, 1, 1, 0]);
         assert_eq!(distribute([10; 4], 3, 1), [0, 1, 1, 1]);
         assert_eq!(distribute([0; 4], 0, 0), [0; 4]);
+    }
+
+    #[test]
+    fn news_reports_actual_events_and_retains_bounded_history() {
+        let mut world = World::new(3_000_000, 42, PowerRegion::Standard).unwrap();
+        let price = world.acquire(2).unwrap();
+        assert_eq!(
+            world.recent_news(),
+            &[NewsItem {
+                day: 0,
+                event: News::Acquisition { firm: 2, price },
+            }]
+        );
+        world.buy(Hardware::Efficient, 3).unwrap();
+        world.allocate(100).unwrap();
+        let mut replay = world.clone();
+        for _ in 0..100 {
+            let report = world.advance().unwrap();
+            assert_eq!(report, replay.advance().unwrap());
+            assert_eq!(world, replay);
+            assert!(report.news.contains(&NewsItem {
+                day: report.day,
+                event: News::MiningCompetition {
+                    work: report.mining_work,
+                    coins: report.coins_issued,
+                },
+            }));
+            for item in &report.news {
+                match item.event {
+                    News::Expansion { firm, hardware } => {
+                        assert_eq!(report.rival_expansion[firm], Some(hardware));
+                    }
+                    News::Insolvency { firm, unpaid } => {
+                        assert_eq!(report.settlements[firm].unwrap().unpaid, unpaid);
+                    }
+                    News::InferenceCompetition { requested, served } => {
+                        assert_eq!(requested, report.inference_requested);
+                        assert_eq!(served, report.inference_served);
+                    }
+                    News::MiningCompetition { work, coins } => {
+                        assert_eq!(work, report.mining_work);
+                        assert_eq!(coins, report.coins_issued);
+                    }
+                    News::PowerPrice { previous, current } => {
+                        assert_eq!(previous, report.benchmark.power_cents_per_kwh);
+                        assert_eq!(current, world.benchmark().power_cents_per_kwh);
+                    }
+                    News::CoinPrice { previous, current } => {
+                        assert_eq!(previous, report.benchmark.mining_cents_per_unit);
+                        assert_eq!(current, world.benchmark().mining_cents_per_unit);
+                    }
+                    News::Acquisition { .. } => panic!("not a daily settlement event"),
+                }
+            }
+            assert!(world.recent_news().len() <= 64);
+        }
+        assert_eq!(world.recent_news().len(), 64);
     }
 
     #[test]

@@ -124,3 +124,6 @@ Core 48208245906 and UI 48208246148 passed on bd7320a. Added company valuation, 
 
 ## C03 acquisitions verified / rival growth
 Core 48208620140 and UI 48208620112 passed on 6dcddd0. Added weekly autonomous rival expansion and agent adoption with profit, cash reserve, grid and capacity guards; actual purchases exposed in WorldReport. Provisional bounded policy, no rival borrowing. Added replay/policy test. CI pending. Next causal news and stress evidence, address any actual CI failures. No human action. Keep compact outputs.
+
+## C03 rival growth verified / causal news
+Core 48209011835 and UI 48209011890 passed on 0a417fd. Added typed causal events (acquisitions, expansion, insolvency, unmet inference, mining dilution, benchmark price changes), deterministic daily report and bounded 64-event history, reconciliation/replay test. Thresholds provisional; no native news feed or scenario shocks yet. CI pending. Next verify, build baseline stress/strategy report and assess C03 gate. C02 owner visual acceptance still pending; batch review before C04. No human action.
