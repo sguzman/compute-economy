@@ -14,3 +14,5 @@ For every shipped asset record path, author/source, license or permission, modif
 - Original ambient ventilation texture: deterministic filtered noise synthesized in audio.rs; no third-party audio; candidate, optional and independently muted; actual audible quality awaits owner review.
 
 - Owner review rejected the filtered-noise ambience; removed from runtime. Retained short original feedback cues; final audio quality review pending.
+
+- C06 revised event cues: original damped harmonic note phrases generated in audio.rs, no noise loop, samples or third-party music. Audible quality pending review.

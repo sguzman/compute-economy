@@ -21,22 +21,30 @@ pub enum Cue {
     Failed,
 }
 
+// Original soft mallet-like cue phrases, no noise or continuous background.
+// Individual notes use independent attack/release envelopes rather than a
+// sustained two-frequency blend. Keep the existing brief cue lengths.
 fn pcm(cue: Cue) -> Vec<u8> {
-    // No recorded samples or third-party compositions. Short, quiet two-tone signals.
-    let (duration, first, second) = match cue {
-        Cue::Closed => (0.12, 440.0, 660.0),
-        Cue::Installed => (0.18, 392.0, 784.0),
-        Cue::Won => (0.32, 523.25, 783.99),
-        Cue::Failed => (0.24, 330.0, 220.0),
+    let (duration, notes): (f32, &[f32]) = match cue {
+        Cue::Closed => (0.12, &[660.0]),
+        Cue::Installed => (0.18, &[440.0, 659.25]),
+        Cue::Won => (0.32, &[523.25, 659.25, 783.99]),
+        Cue::Failed => (0.24, &[392.0, 293.66]),
     };
     let count = (duration * RATE as f32) as usize;
     let mut output = Vec::with_capacity(count * 2);
+    let note_length = duration / notes.len() as f32;
     for i in 0..count {
         let t = i as f32 / RATE as f32;
-        let envelope = (t / 0.008).min(1.0) * ((duration - t) / 0.045).clamp(0.0, 1.0);
-        let blend = (t / duration).clamp(0.0, 1.0);
-        let tone = |frequency: f32| (std::f32::consts::TAU * frequency * t).sin();
-        let sample = 0.14 * envelope * ((1.0 - blend) * tone(first) + blend * tone(second));
+        let index = ((t / note_length) as usize).min(notes.len() - 1);
+        let age = t - index as f32 * note_length;
+        let envelope = (age / 0.006).clamp(0.0, 1.0)
+            * ((note_length - age) / 0.025).clamp(0.0, 1.0)
+            * (-age * 8.0).exp();
+        let phase = std::f32::consts::TAU * notes[index] * age;
+        let timbre = 0.80 * phase.sin() + 0.15 * (2.0 * phase).sin()
+            + 0.05 * (3.0 * phase).sin();
+        let sample = 0.14 * envelope * timbre;
         output.extend_from_slice(&((sample * f32::from(i16::MAX)) as i16).to_le_bytes());
     }
     output

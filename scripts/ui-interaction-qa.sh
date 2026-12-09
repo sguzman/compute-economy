@@ -55,6 +55,10 @@ for _ in $(seq 1 30); do
   sleep 0.2
 done
 grep -qx 5760 "$CE_QA_AUDIO_LOG"
+# Enabled but idle must remain silent: no background loop or repeated cues.
+idle_count=$(wc -l < "$CE_QA_AUDIO_LOG")
+sleep 0.7
+test "$(wc -l < "$CE_QA_AUDIO_LOG")" = "$idle_count"
 click_control sound
 expect '^qa-sound: false$'
 sleep 0.5
@@ -264,3 +268,22 @@ done
 [[ "$outcome" == Won ]]
 echo "Native Consolidation won on day $day"
 bash ../../scripts/capture-ui.sh "$pid" "screenshots/consolidation-outcome.png"
+
+# Optional lesson operates the real sandbox after scenario regression tests.
+click_control page-Mission
+click_control confirm-restart
+click_control start-sandbox
+expect '^qa-scenario-start: Sandbox 0$'
+click_control page-Guide
+click_control lesson-start
+expect '^qa-lesson: choose$'
+click_control allocate-0
+expect '^qa-lesson: settle$'
+expect '^qa-allocation: 0$'
+click_control advance
+expect '^qa-day: 1$'
+expect '^qa-lesson: review$'
+bash ../../scripts/capture-ui.sh "$pid" screenshots/lesson-review.png
+click_control lesson-exit
+expect '^qa-lesson: off$'
+echo 'Native optional lesson used real allocation and settlement, then dismissed.'

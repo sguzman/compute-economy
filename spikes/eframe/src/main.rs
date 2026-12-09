@@ -42,6 +42,13 @@ impl Speed {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Lesson {
+    Choose,
+    Settle,
+    Review,
+}
+
 struct Dashboard {
     page: Page,
     speed: Speed,
@@ -60,6 +67,7 @@ struct Dashboard {
     applied: Option<Preferences>,
     applied_zoom: Option<f32>,
     qa_trace: bool,
+    lesson: Option<Lesson>,
     audio: audio::Audio,
     facility_textures: std::collections::HashMap<&'static str, Option<egui::TextureHandle>>,
 }
@@ -104,6 +112,7 @@ impl Dashboard {
             applied: None,
             applied_zoom: None,
             qa_trace: args.iter().any(|arg| arg == "--qa-trace"),
+            lesson: None,
             audio: audio::Audio::new(),
             facility_textures: Default::default(),
         }
@@ -151,6 +160,7 @@ impl Dashboard {
         self.day = session.last().map_or(0, |report| report.day);
         self.allocation = session.allocation();
         self.session = session;
+        self.lesson = None;
         self.acquisition_target = None;
         self.set_speed(Speed::Paused);
         Ok(())
@@ -429,6 +439,7 @@ impl Dashboard {
     }
 
     fn reset_session_view(&mut self) {
+        self.lesson = None;
         self.set_speed(Speed::Paused);
         self.day = 0;
         self.allocation = self.session.allocation();
@@ -454,6 +465,15 @@ impl Dashboard {
             ui.label("2. In HQ, install enough equipment for your target. Compare price, compute and power; do not spend all your cash.");
             ui.label("3. Compare the estimated earnings for AI, Split and Mine, choose an allocation, then Step day. Review the actual close and adjust tomorrow.");
             ui.small("Bootstrap requires 60 compute and positive operating earnings over seven settled days. Losing a day does not automatically mean failure.");
+            let available = self.can_advance() && self.session.world().firms()[0].capacity().unwrap_or(0) > 0;
+            let lesson = ui.add_enabled(available, Control::new("Learn by doing: one day").primary());
+            self.trace_control(ui, &lesson, "lesson-start");
+            if lesson.clicked() {
+                self.set_speed(Speed::Paused);
+                self.set_lesson(Some(Lesson::Choose));
+                self.page = Page::Overview;
+            }
+            ui.small("Uses your current company and real decisions. No restart or automatic purchase. Install capacity first if your facility is empty.");
         });
         ui.add_space(8.0);
         let entries = [
@@ -853,6 +873,10 @@ impl Dashboard {
                         - i128::from(r.depreciation);
                     self.notice = format!("Day {} closed · Operating earnings {}", self.day, money(margin));
                 }
+                if self.lesson == Some(Lesson::Settle) {
+                    self.set_speed(Speed::Paused);
+                    self.set_lesson(Some(Lesson::Review));
+                }
                 if outcome == Outcome::Won {
                     self.audio.play(audio::Cue::Won);
                 } else if outcome != Outcome::Active || !self.can_advance() {
@@ -935,6 +959,57 @@ impl Dashboard {
             });
     }
 
+    fn set_lesson(&mut self, lesson: Option<Lesson>) {
+        self.lesson = lesson;
+        if self.qa_trace {
+            let label = match lesson {
+                Some(Lesson::Choose) => "choose",
+                Some(Lesson::Settle) => "settle",
+                Some(Lesson::Review) => "review",
+                None => "off",
+            };
+            eprintln!("qa-lesson: {label}");
+        }
+    }
+
+    fn allocation_learned(&mut self) {
+        if self.lesson == Some(Lesson::Choose) {
+            self.set_lesson(Some(Lesson::Settle));
+        }
+    }
+
+    fn lesson_panel(&mut self, ui: &mut egui::Ui) {
+        let Some(stage) = self.lesson else { return; };
+        controls::panel(ui, |ui| {
+            match stage {
+                Lesson::Choose => {
+                    ui.strong("LEARN BY DOING · 1 / 3 · Choose your workload");
+                    ui.label("Compare the AI, Split and Mine dollar estimates below. They are estimated profit, not revenue. Click a preset or adjust the allocation fader.");
+                    ui.small("You compete for limited AI jobs and coin rewards. The most expensive service is not always the most profitable.");
+                }
+                Lesson::Settle => {
+                    ui.strong("LEARN BY DOING · 2 / 3 · Settle a day");
+                    ui.label(format!("Your plan: {}% mining, {}% AI. Check Next close, then click Step day in the toolbar. You can still change the plan.", self.allocation, 100 - self.allocation));
+                }
+                Lesson::Review => {
+                    ui.strong("LEARN BY DOING · 3 / 3 · Read the actual result");
+                    if let Some(r) = self.session.last().and_then(|report| report.settlements[0]) {
+                        let revenue = i128::from(r.mining_revenue) + i128::from(r.inference_revenue) + i128::from(r.agent_revenue);
+                        let cash_cost = i128::from(r.energy_cost) + i128::from(r.agent_cost) + i128::from(r.interest_cost);
+                        let result = revenue - cash_cost - i128::from(r.depreciation);
+                        ui.label(format!("Day {}: revenue {} − operating bills {} − depreciation {} = {} operating earnings.", r.day, money(revenue), money(cash_cost), money(r.depreciation.into()), money(result)));
+                        ui.small("Depreciation reduces profit but is not paid in cash. Retained coins are revenue without immediate cash receipts. This is why your cash and profit can differ.");
+                    }
+                    ui.label("The next day's prices have changed. Compare the estimates again. You now know the basic loop; Operations, Markets and Finance are optional next steps.");
+                }
+            }
+            let exit = controls::button(ui, if stage == Lesson::Review { "Finish lesson" } else { "Exit lesson" });
+            self.trace_control(ui, &exit, "lesson-exit");
+            if exit.clicked() { self.set_lesson(None); }
+        });
+        ui.add_space(4.0);
+    }
+
     fn headquarters(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let view = Overview::from_business(&self.session.world().firms()[0]).expect("valid firm");
         let p = self.prefs.theme.palette();
@@ -946,6 +1021,7 @@ impl Dashboard {
             ui.label(egui::RichText::new("HEADQUARTERS / FACILITY CONTROL").monospace().small().color(color(p.accent)));
             ui.label(egui::RichText::new(format!("REGION / {:?}", self.session.world().firms()[0].region())).monospace().small().weak());
         });
+        self.lesson_panel(ui);
         ui.columns(3, |cols| {
             controls::metric(&mut cols[0], "LIQUID CASH", money(view.cash.into()), "Available to deploy");
             controls::metric(&mut cols[1], "GROUP EQUITY", money(self.session.world().group_net_assets()), "Consolidated book value");
@@ -989,8 +1065,9 @@ impl Dashboard {
                         if let Err(err) = self.session.apply(Command::Allocate(self.allocation)) {
                             self.allocation = self.session.allocation();
                             self.notice = format!("{err:?}");
-                        } else if self.qa_trace {
-                            eprintln!("qa-fader-allocation: {}", self.allocation);
+                        } else {
+                            self.allocation_learned();
+                            if self.qa_trace { eprintln!("qa-fader-allocation: {}", self.allocation); }
                         }
                     }
                     cols[1].horizontal_wrapped(|ui| {
@@ -1006,6 +1083,7 @@ impl Dashboard {
                                 match self.session.apply(Command::Allocate(value)) {
                                     Ok(()) => {
                                         self.allocation = value;
+                                        self.allocation_learned();
                                         if self.qa_trace { eprintln!("qa-allocation: {value}"); }
                                     },
                                     Err(err) => self.notice = format!("{err:?}"),

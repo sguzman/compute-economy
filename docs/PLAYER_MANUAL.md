@@ -51,7 +51,7 @@ The normal startup is **Sandbox**, paused at day 0, with $10,000 opening equity,
 6. Open **Operations**. Compare spot electricity with the 30-day fixed tariff; investigate the installed equipment and agent slots. You do not need to sign a contract or subscribe to agents immediately.
 7. Only when you understand the daily earnings, try purchasing an additional unit. Compare the cost, increase in compute and power, and new projected earnings. Is the incremental investment worthwhile?
 
-You can ignore coin trading, borrowing and acquisitions until comfortable with this loop.
+You can ignore coin trading, borrowing and acquisitions until comfortable with this loop. In the C06 lesson build, Guide → **Learn by doing: one day** provides optional in-game prompts for choosing an allocation, settling a day and interpreting the actual result. It uses your current company rather than starting a separate game.
 
 ### Option B — play the first mission
 
