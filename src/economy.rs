@@ -1,6 +1,8 @@
 //! Deterministic daily operating model. Monetary quantities are cents.
 use crate::Error;
 
+pub mod shared;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Hardware {
     Entry,

@@ -1,0 +1,267 @@
+//! One authoritative market, one player and three bounded autonomous rivals.
+use super::{Business, DailyReport, Hardware, Market, PowerRegion, SaleReport, next_market};
+use crate::Error;
+
+pub const FIRM_COUNT: usize = 4;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Policy {
+    Mining,
+    Inference,
+    Adaptive,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorldReport {
+    pub day: u64,
+    pub benchmark: Market,
+    /// Player, mining specialist, inference specialist, adaptive rival.
+    /// Insolvent firms do not receive another settlement.
+    pub settlements: [Option<DailyReport>; FIRM_COUNT],
+    pub inference_requested: i64,
+    pub inference_served: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct World {
+    day: u64,
+    rng: u64,
+    benchmark: Market,
+    firms: [Business; FIRM_COUNT],
+}
+
+fn regional_market(benchmark: Market, region: PowerRegion) -> Market {
+    Market {
+        power_cents_per_kwh: region.tariff(benchmark.power_cents_per_kwh),
+        ..benchmark
+    }
+}
+
+/// Capacity-proportional allocation with deterministic rotating residual
+/// priority. No firm can receive more work than requested.
+fn distribute(requests: [i64; FIRM_COUNT], demand: i64, day: u64) -> [i64; FIRM_COUNT] {
+    let total: i64 = requests.iter().sum();
+    if total <= demand {
+        return requests;
+    }
+    let mut result = requests.map(|request| request * demand / total);
+    let mut remaining = demand - result.iter().sum::<i64>();
+    for offset in 0..FIRM_COUNT {
+        let index = ((day % FIRM_COUNT as u64) as usize + offset) % FIRM_COUNT;
+        if remaining > 0 && result[index] < requests[index] {
+            result[index] += 1;
+            remaining -= 1;
+        }
+    }
+    debug_assert_eq!(remaining, 0);
+    result
+}
+
+impl World {
+    pub fn new(capital: i64, seed: u64, region: PowerRegion) -> Result<Self, Error> {
+        let mut rng = seed;
+        let benchmark = next_market(&mut rng);
+        let mut firms = [
+            Business::new_in_region(capital, seed, region)?,
+            Business::new_in_region(1_000_000, seed, PowerRegion::LowCost)?,
+            Business::new_in_region(1_000_000, seed, PowerRegion::Standard)?,
+            Business::new_in_region(1_000_000, seed, PowerRegion::HighCapacity)?,
+        ];
+        firms[1].buy(Hardware::Entry, 4)?;
+        firms[2].buy(Hardware::Balanced, 2)?;
+        firms[3].buy(Hardware::Efficient, 1)?;
+        for firm in &mut firms {
+            firm.market = regional_market(benchmark, firm.region());
+        }
+        Ok(Self {
+            day: 0,
+            rng,
+            benchmark,
+            firms,
+        })
+    }
+
+    pub fn benchmark(&self) -> Market {
+        self.benchmark
+    }
+
+    pub fn firms(&self) -> &[Business; FIRM_COUNT] {
+        &self.firms
+    }
+
+    pub fn buy(&mut self, tier: Hardware, count: i64) -> Result<(), Error> {
+        self.firms[0].buy(tier, count)
+    }
+
+    pub fn sell(&mut self, tier: Hardware, count: i64) -> Result<SaleReport, Error> {
+        self.firms[0].sell(tier, count)
+    }
+
+    pub fn allocate(&mut self, mining_percent: u8) -> Result<(), Error> {
+        self.firms[0].allocate(mining_percent)
+    }
+
+    pub fn sign_fixed_power_contract(&mut self) -> Result<(), Error> {
+        self.firms[0].sign_fixed_power_contract()
+    }
+
+    pub fn advance(&mut self) -> Result<WorldReport, Error> {
+        if self.firms[0].insolvent() {
+            return Err(Error::Insolvent);
+        }
+        let mut updated = self.clone();
+        let day = updated.day.checked_add(1).ok_or(Error::Overflow)?;
+        for (firm, policy) in updated.firms[1..].iter_mut().zip([
+            Policy::Mining,
+            Policy::Inference,
+            Policy::Adaptive,
+        ]) {
+            if !firm.insolvent() {
+                let allocation = match policy {
+                    Policy::Mining => 100,
+                    Policy::Inference => 0,
+                    Policy::Adaptive => {
+                        if self.benchmark.mining_cents_per_unit
+                            >= self.benchmark.inference_cents_per_unit
+                        {
+                            100
+                        } else {
+                            25
+                        }
+                    }
+                };
+                firm.allocate(allocation)?;
+            }
+        }
+
+        let mut requests = [0; FIRM_COUNT];
+        for (index, firm) in updated.firms.iter().enumerate() {
+            if !firm.insolvent() {
+                let capacity = firm.capacity()?;
+                requests[index] = capacity - capacity * i64::from(firm.mining_percent) / 100;
+            }
+        }
+        let quotas = distribute(requests, self.benchmark.inference_demand, self.day);
+        let mut settlements = [None; FIRM_COUNT];
+        for (index, firm) in updated.firms.iter_mut().enumerate() {
+            if !firm.insolvent() {
+                firm.market = regional_market(self.benchmark, firm.region());
+                // Business::advance uses the firm's awarded quota, not the
+                // economy-wide demand. The report benchmark retains total demand.
+                firm.market.inference_demand = quotas[index];
+                settlements[index] = Some(firm.advance()?);
+            }
+        }
+        let report = WorldReport {
+            day,
+            benchmark: self.benchmark,
+            settlements,
+            inference_requested: requests.iter().sum(),
+            inference_served: settlements.iter().flatten().map(|r| r.inference_units).sum(),
+        };
+        updated.day = day;
+        updated.benchmark = next_market(&mut updated.rng);
+        for firm in &mut updated.firms {
+            if !firm.insolvent() {
+                firm.market = regional_market(updated.benchmark, firm.region());
+            }
+        }
+        *self = updated;
+        Ok(report)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn allocation_conserves_demand_and_rotates_ties() {
+        assert_eq!(distribute([10, 0, 20, 0], 100, 0), [10, 0, 20, 0]);
+        assert_eq!(distribute([10; 4], 3, 0), [1, 1, 1, 0]);
+        assert_eq!(distribute([10; 4], 3, 1), [0, 1, 1, 1]);
+        assert_eq!(distribute([0; 4], 0, 0), [0; 4]);
+    }
+
+    #[test]
+    fn rivals_compete_for_one_finite_pool() {
+        let mut world = World::new(1_000_000, 42, PowerRegion::Standard).unwrap();
+        world.buy(Hardware::Efficient, 1).unwrap();
+        world.allocate(0).unwrap();
+        world.benchmark.inference_demand = 20;
+        let report = world.advance().unwrap();
+        assert_eq!(report.inference_served, 20);
+        assert!(report.inference_requested > 20);
+        let player = report.settlements[0].unwrap();
+        assert!(player.inference_units < 20);
+        assert_eq!(report.settlements[1].unwrap().inference_units, 0);
+        assert!(report.settlements[2].unwrap().inference_units > 0);
+        for firm in world.firms() {
+            assert!(firm.accounts().balanced());
+        }
+    }
+
+    #[test]
+    fn shared_market_replays_across_seeds_and_conserves_demand() {
+        for seed in 0..40 {
+            let mut a = World::new(1_000_000, seed, PowerRegion::Standard).unwrap();
+            a.buy(Hardware::Balanced, 2).unwrap();
+            let mut b = a.clone();
+            for day in 0..365 {
+                let allocation = (day % 101) as u8;
+                a.allocate(allocation).unwrap();
+                b.allocate(allocation).unwrap();
+                let report = a.advance().unwrap();
+                assert_eq!(report, b.advance().unwrap());
+                assert_eq!(a, b);
+                assert_eq!(
+                    report.inference_served,
+                    report
+                        .inference_requested
+                        .min(report.benchmark.inference_demand)
+                );
+                for (firm, settlement) in a.firms().iter().zip(report.settlements) {
+                    assert!(firm.accounts().balanced());
+                    if let Some(settlement) = settlement {
+                        assert_eq!(
+                            settlement.market.power_cents_per_kwh,
+                            firm.region().tariff(report.benchmark.power_cents_per_kwh)
+                        );
+                        assert_eq!(
+                            settlement.market.mining_cents_per_unit,
+                            report.benchmark.mining_cents_per_unit
+                        );
+                    }
+                }
+                if a.firms()[0].insolvent() {
+                    break;
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn failed_rival_freezes_and_player_failure_is_atomic() {
+        let mut world = World::new(50_000, 1, PowerRegion::Standard).unwrap();
+        world.buy(Hardware::Entry, 1).unwrap();
+        world.allocate(100).unwrap();
+        let mut failed = Business::new_in_region(50_000, 1, PowerRegion::LowCost).unwrap();
+        failed.buy(Hardware::Entry, 1).unwrap();
+        failed.allocate(100).unwrap();
+        failed.market.power_cents_per_kwh = 40;
+        failed.market.mining_cents_per_unit = 3;
+        failed.advance().unwrap();
+        assert!(failed.insolvent());
+        world.firms[1] = failed;
+        let rival = world.firms[1].clone();
+        world.benchmark.power_cents_per_kwh = 40;
+        world.benchmark.mining_cents_per_unit = 3;
+        let report = world.advance().unwrap();
+        assert!(report.settlements[1].is_none());
+        assert_eq!(world.firms[1], rival);
+        assert!(world.firms[0].insolvent());
+        let prior = world.clone();
+        assert_eq!(world.advance(), Err(Error::Insolvent));
+        assert_eq!(world, prior);
+    }
+}
