@@ -32,3 +32,6 @@ Actual new 960x540 capture confirms projections and equipment buttons visible. G
 
 ## R3 automated evidence complete / owner review pending
 Core 48348711444 and graphical 48348711226 passed on 5f59904. Native visible-forecast strategy won Bootstrap on day 7, verified from workflow log. Other native checks (failure at deadline, terminal and ordinary save restoration, clock/pause, small-window purchase/trade/navigation) passed. Evidence artifact 16309244189. Updated playtest instructions. Owner gameplay acceptance remains outstanding; earlier D06 rejection is not overridden by CI. Production visuals remain rejected, with separate C06 gate. No further automated verification increments are required before owner review.
+
+## Second owner review
+The HQ-first redesign was positively received as a real improvement over the earlier dashboard. The owner specifically identifies stock-looking egui forms and interactive controls as the remaining visual weakness. This validates the direction, not a finished aesthetic. Actual local screenshots show HQ and day-4 Operations. The next balancing campaign is recommended once gameplay foundation acceptance is confirmed; production widget redesign remains mandatory.
