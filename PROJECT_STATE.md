@@ -121,3 +121,6 @@ Core 48205229558 and UI 48205229574 passed on e1e684e. Added bounded credit, pri
 
 ## C03 financing verified / acquisitions
 Core 48208245906 and UI 48208246148 passed on bd7320a. Added company valuation, purchase from external shareholders, parent investment accounting, independent subsidiary operations and dividends, group net assets, ownership guards and acquisition tests. Provisional valuation and dividend rules; no divestiture, impairment or subsidiary controls. CI pending. Next verify, implement rival adoption/expansion, causal news and stress/balance report. No human action. C02 owner review remains pending.
+
+## C03 acquisitions verified / rival growth
+Core 48208620140 and UI 48208620112 passed on 6dcddd0. Added weekly autonomous rival expansion and agent adoption with profit, cash reserve, grid and capacity guards; actual purchases exposed in WorldReport. Provisional bounded policy, no rival borrowing. Added replay/policy test. CI pending. Next causal news and stress evidence, address any actual CI failures. No human action. Keep compact outputs.

@@ -27,6 +27,7 @@ pub struct WorldReport {
     pub coins_issued: i64,
     pub coin_rewards: [i64; FIRM_COUNT],
     pub dividends: [i64; FIRM_COUNT],
+    pub rival_expansion: [Option<Hardware>; FIRM_COUNT],
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -239,10 +240,11 @@ impl World {
         }
         let mut updated = self.clone();
         let day = updated.day.checked_add(1).ok_or(Error::Overflow)?;
-        for (firm, policy) in
-            updated.firms[1..]
-                .iter_mut()
-                .zip([Policy::Mining, Policy::Inference, Policy::Adaptive])
+        let mut rival_expansion = [None; FIRM_COUNT];
+        for (index, (firm, policy)) in updated.firms[1..]
+            .iter_mut()
+            .zip([Policy::Mining, Policy::Inference, Policy::Adaptive])
+            .enumerate()
         {
             if !firm.insolvent() {
                 let allocation = match policy {
@@ -260,6 +262,35 @@ impl World {
                     }
                 };
                 firm.allocate(allocation)?;
+                // Review expansion weekly, never borrow or consume the reserve.
+                // Require a positive accumulated operating result before growing.
+                if day.is_multiple_of(7) && firm.accounts().profit() > 0 {
+                    let tier = match policy {
+                        Policy::Mining => Hardware::Entry,
+                        Policy::Inference => Hardware::Balanced,
+                        Policy::Adaptive => Hardware::Efficient,
+                    };
+                    let fits_grid =
+                        firm.installed_watts()? + tier.watts() <= firm.region().grid_limit_watts();
+                    if firm.accounts().cash() >= tier.cost() + 200_000
+                        && fits_grid
+                        && firm.capacity()? < 240
+                    {
+                        firm.buy(tier, 1)?;
+                        rival_expansion[index + 1] = Some(tier);
+                    }
+                }
+                // Review agent subscriptions weekly after enough operating history.
+                if day.is_multiple_of(7) {
+                    let capacity = firm.capacity()?;
+                    let available = capacity - capacity * i64::from(allocation) / 100;
+                    let slots = if firm.accounts().cash() >= 200_000 {
+                        (available.min(self.benchmark.inference_demand) / 4).min(10) as u8
+                    } else {
+                        0
+                    };
+                    firm.set_agent_slots(slots)?;
+                }
             }
         }
 
@@ -317,6 +348,7 @@ impl World {
             coins_issued: coin_rewards.iter().sum(),
             coin_rewards,
             dividends,
+            rival_expansion,
             inference_requested: requests.iter().sum(),
             inference_served: settlements
                 .iter()
@@ -350,6 +382,36 @@ mod tests {
         assert_eq!(distribute([10; 4], 3, 0), [1, 1, 1, 0]);
         assert_eq!(distribute([10; 4], 3, 1), [0, 1, 1, 1]);
         assert_eq!(distribute([0; 4], 0, 0), [0; 4]);
+    }
+
+    #[test]
+    fn rival_expansion_and_agents_follow_bounded_weekly_policy() {
+        let mut world = World::new(1_000_000, 42, PowerRegion::Standard).unwrap();
+        // Force profitable preceding days using actual settlements.
+        for _ in 0..6 {
+            world.benchmark.power_cents_per_kwh = 5;
+            world.benchmark.mining_cents_per_unit = 24;
+            world.benchmark.inference_cents_per_unit = 20;
+            world.benchmark.inference_demand = 100;
+            let report = world.advance().unwrap();
+            assert_eq!(report.rival_expansion, [None; FIRM_COUNT]);
+        }
+        world.benchmark.power_cents_per_kwh = 5;
+        world.benchmark.mining_cents_per_unit = 24;
+        world.benchmark.inference_cents_per_unit = 20;
+        world.benchmark.inference_demand = 100;
+        let mut replay = world.clone();
+        let report = world.advance().unwrap();
+        assert_eq!(report, replay.advance().unwrap());
+        assert_eq!(world, replay);
+        assert_eq!(report.rival_expansion[1], Some(Hardware::Entry));
+        assert_eq!(report.rival_expansion[2], Some(Hardware::Balanced));
+        assert_eq!(world.firms()[1].agent_slots(), 0);
+        assert_eq!(world.firms()[2].agent_slots(), 10);
+        for firm in world.firms() {
+            assert!(firm.accounts().balanced());
+            assert!(firm.installed_watts().unwrap() <= firm.region().grid_limit_watts());
+        }
     }
 
     #[test]
