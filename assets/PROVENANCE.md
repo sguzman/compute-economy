@@ -12,3 +12,5 @@ For every shipped asset record path, author/source, license or permission, modif
 - C06 typography candidates: Inter, IBM Plex Mono and Space Grotesk, unmodified OFL 1.1 fonts and notices; exact sources and blob identifiers in [font notices](../docs/FONT_NOTICES.md). No final approval claimed.
 
 - Original ambient ventilation texture: deterministic filtered noise synthesized in audio.rs; no third-party audio; candidate, optional and independently muted; actual audible quality awaits owner review.
+
+- Owner review rejected the filtered-noise ambience; removed from runtime. Retained short original feedback cues; final audio quality review pending.

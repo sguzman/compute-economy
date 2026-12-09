@@ -18,6 +18,7 @@ enum Page {
     Finance,
     Companies,
     News,
+    Guide,
 }
 
 const COMPANY_NAMES: [&str; 4] = ["Your company", "Basalt Compute", "Lattice Systems", "Meridian Grid"];
@@ -209,6 +210,9 @@ impl Dashboard {
         if self.qa_trace && response.enabled() && ui.is_rect_visible(response.rect) {
             let pos = response.rect.center() * ui.ctx().pixels_per_point();
             eprintln!("qa-control: {name} {} {}", pos.x.round() as i32, pos.y.round() as i32);
+            if name == "save" {
+                eprintln!("qa-visual-hover: save {}", controls::visual_hover(ui, response));
+            }
         }
     }
 
@@ -439,6 +443,44 @@ impl Dashboard {
         ui.label(egui::RichText::new(heading).size(25.0).strong());
         ui.label(egui::RichText::new(detail).small().weak());
         ui.add_space(4.0);
+    }
+
+    fn guide(&mut self, ui: &mut egui::Ui) {
+        self.section(ui, "FIELD MANUAL / FIRST OPERATION", "Learn to run your company",
+            "Start with a few decisions. Trading, leverage and acquisitions can wait.");
+        controls::panel(ui, |ui| {
+            ui.heading("Your first three decisions");
+            ui.label("1. In Mission, choose Bootstrap to learn with an empty facility and a 30-day deadline, or stay in Sandbox without a deadline.");
+            ui.label("2. In HQ, install enough equipment for your target. Compare price, compute and power; do not spend all your cash.");
+            ui.label("3. Compare the estimated earnings for AI, Split and Mine, choose an allocation, then Step day. Review the actual close and adjust tomorrow.");
+            ui.small("Bootstrap requires 60 compute and positive operating earnings over seven settled days. Losing a day does not automatically mean failure.");
+        });
+        ui.add_space(8.0);
+        let entries = [
+            (Page::Overview, "HQ", "Make and spend money",
+             "Compute is productive capacity. Mine earns coins at the coin quote; AI serves jobs at the AI quote. Rivals compete for finite coin issuance and AI demand. Allocation splits your capacity. Estimated earnings deduct operating costs and depreciation; actual results may differ."),
+            (Page::Operations, "Operations", "Manage recurring costs",
+             "Installed watts limit expansion against your regional grid. Electricity costs depend on work and tariff. A fixed 30-day tariff can protect against spikes or cost more than spot. Agent slots cost money each day and can earn AI premiums on successful jobs. Equipment ages and resells below book value."),
+            (Page::Markets, "Markets", "Trade only when you understand exposure",
+             "Mining rewards sell automatically unless you retain them. Coins held in inventory do not pay bills until sold. Buy and sell at the displayed quote; exchange supply is finite. Market value may differ from cost basis. Trading is optional."),
+            (Page::Finance, "Finance", "Separate cash from profit",
+             "Cash pays bills. Group equity measures consolidated book assets minus liabilities. Buying equipment exchanges cash for an asset; depreciation reduces earnings without a cash payment. Borrowing increases cash and debt, not profit. Interest is a daily expense."),
+            (Page::Companies, "Companies", "Expand through acquisition",
+             "Rivals operate their own businesses and may grow. Acquisition spends parent cash to gain ownership; subsidiaries keep their operations and obligations. Positive surplus may be paid as dividends. Buying a company is optional outside Consolidation."),
+            (Page::News, "News", "Understand changing conditions",
+             "The market wire reports actual simulated price moves, competition, expansion and distress. Read it when expected or actual earnings change. It is evidence about the economy, not a guaranteed forecast."),
+            (Page::Mission, "Mission", "Know when you have won",
+             "Bootstrap teaches profitable capacity. Market Shock tests liquidity through an energy and demand crisis. Consolidation requires acquiring a rival and restoring group equity. Sandbox has no mandatory objective. Guided missions fail on insolvency or an unmet deadline.")
+        ];
+        for (page, label, title, explanation) in entries {
+            controls::panel(ui, |ui| {
+                ui.heading(title);
+                ui.label(explanation);
+                let open = controls::button(ui, format!("Open {label}"));
+                self.trace_control(ui, &open, &format!("guide-{label}"));
+                if open.clicked() { self.page = page; }
+            });
+        }
     }
 
     fn operations(&mut self, ui: &mut egui::Ui) {
@@ -1116,7 +1158,7 @@ impl eframe::App for Dashboard {
         });
         egui::TopBottomPanel::top("navigation").show(ctx, |ui| {
             ui.horizontal_wrapped(|ui| {
-                for page in [Page::Overview, Page::Mission, Page::Operations, Page::Markets, Page::Finance, Page::Companies, Page::News] {
+                for page in [Page::Overview, Page::Mission, Page::Operations, Page::Markets, Page::Finance, Page::Companies, Page::News, Page::Guide] {
                     let label = if page == Page::Overview { "HQ".to_owned() } else { format!("{page:?}") };
                     let response = controls::select(ui, &mut self.page, page, label);
                     self.trace_control(ui, &response, &format!("page-{page:?}"));
@@ -1130,14 +1172,6 @@ impl eframe::App for Dashboard {
                     if self.qa_trace { eprintln!("qa-sound: {}", !enabled); }
                 }
                 sound.on_hover_text(self.audio.description());
-                let ambient = self.audio.ambient();
-                let ambience = ui.add_enabled(self.audio.enabled(), Control::new(if ambient { "Ambience on" } else { "Ambience off" }).selected(ambient));
-                self.trace_control(ui, &ambience, "ambience");
-                if ambience.clicked() {
-                    self.audio.set_ambient(!ambient);
-                    if self.qa_trace { eprintln!("qa-ambience: {}", self.audio.ambient()); }
-                }
-                ambience.on_hover_text("Optional quiet synthetic ventilation; sound feedback takes priority");
             });
             if !self.notice.is_empty() { ui.label(egui::RichText::new(&self.notice).small()); }
         });
@@ -1150,6 +1184,7 @@ impl eframe::App for Dashboard {
                     Page::Finance => { self.finance(ui); return; }
                     Page::Companies => { self.companies(ui); return; }
                     Page::News => { self.news(ui); return; }
+                    Page::Guide => { self.guide(ui); return; }
                     Page::Overview => {}
                 }
                 self.headquarters(ui, ctx);

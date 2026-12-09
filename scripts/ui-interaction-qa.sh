@@ -55,22 +55,24 @@ for _ in $(seq 1 30); do
   sleep 0.2
 done
 grep -qx 5760 "$CE_QA_AUDIO_LOG"
-click_control ambience
-expect '^qa-ambience: true$'
-for _ in $(seq 1 30); do
-  if grep -qx 144000 "$CE_QA_AUDIO_LOG"; then break; fi
-  sleep 0.2
-done
-grep -qx 144000 "$CE_QA_AUDIO_LOG"
-click_control ambience
-expect '^qa-ambience: false$'
 click_control sound
 expect '^qa-sound: false$'
 sleep 0.5
 audio_count=$(wc -l < "$CE_QA_AUDIO_LOG")
 sleep 0.5
 test "$(wc -l < "$CE_QA_AUDIO_LOG")" = "$audio_count"
-echo 'Native sound and ambience controls delivered PCM to mock backend; muted output stopped.'
+echo 'Native sound feedback delivered PCM to mock backend; muted output stopped.'
+# Check hover against actual control bounds, then move the pointer far away.
+read -r x y < <(awk '$1=="qa-control:" && $2=="save" { x=$3; y=$4 } END {print x,y}' "$log")
+cursor=$(wc -l < "$log")
+xdotool mousemove --window "$window" "$x" "$y"
+expect '^qa-visual-hover: save true$'
+cursor=$(wc -l < "$log")
+xdotool mousemove --window "$window" 1850 100
+expect '^qa-visual-hover: save false$'
+click_control page-Guide
+click_control guide-HQ
+echo 'Native pointer hover and field manual navigation verified.'
 click_control purchase-efficient
 expect '^qa-capacity: 120$'
 expect '^facility-texture-loaded: facility-expanded$'

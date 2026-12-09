@@ -64,6 +64,13 @@ fn rgb(v: u32) -> egui::Color32 {
     egui::Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8)
 }
 
+// Egui's interaction proximity can be larger than the painted rectangle.
+// Only an actual pointer inside the visible control may produce hover styling.
+pub fn visual_hover(ui: &egui::Ui, response: &egui::Response) -> bool {
+    response.enabled() && response.hovered()
+        && ui.input(|i| i.pointer.hover_pos().is_some_and(|pos| response.rect.intersect(ui.clip_rect()).contains(pos)))
+}
+
 impl egui::Widget for Control {
     fn ui(self, ui: &mut egui::Ui) -> egui::Response {
         let p = palette(ui);
@@ -86,19 +93,20 @@ impl egui::Widget for Control {
                 rgb(p.accent)
             };
             let border = rgb(p.border);
-            let active = self.selected || response.is_pointer_button_down_on();
+            let hovered = visual_hover(ui, &response);
+            let active = self.selected || (hovered && response.is_pointer_button_down_on());
             let fill = if !enabled {
                 rgb(p.canvas)
             } else if self.kind == Kind::Primary {
                 accent
             } else if active {
                 accent.gamma_multiply(0.22)
-            } else if response.hovered() {
+            } else if hovered {
                 rgb(p.border)
             } else {
                 rgb(p.panel)
             };
-            let edge = if enabled && (active || response.hovered() || response.has_focus()) {
+            let edge = if enabled && (active || hovered) {
                 accent
             } else {
                 border
@@ -114,12 +122,11 @@ impl egui::Widget for Control {
                 painter.rect_filled(line, 0, accent);
             }
             if response.has_focus() && enabled {
-                painter.rect_stroke(
-                    rect.shrink(3.0),
-                    1,
-                    egui::Stroke::new(1.0, accent),
-                    egui::StrokeKind::Inside,
-                );
+                // A distinct corner mark indicates keyboard focus, not hover.
+                let corner = rect.left_top() + egui::vec2(3.0, 3.0);
+                let stroke = egui::Stroke::new(1.0_f32, rgb(p.secondary));
+                painter.line_segment([corner, corner + egui::vec2(5.0, 0.0)], stroke);
+                painter.line_segment([corner, corner + egui::vec2(0.0, 5.0)], stroke);
             }
             let text_color = if !enabled {
                 rgb(p.secondary)
@@ -227,7 +234,11 @@ impl egui::Widget for Fader<'_> {
         let accent = rgb(p.accent);
         let ink = if enabled { rgb(p.text) } else { rgb(p.secondary) };
         painter.rect_filled(rect, 2, rgb(p.canvas));
-        painter.rect_stroke(rect, 2, egui::Stroke::new(1.0, if response.hovered() || response.has_focus() { accent } else { rgb(p.border) }), egui::StrokeKind::Inside);
+        painter.rect_stroke(rect, 2, egui::Stroke::new(1.0, if visual_hover(ui, &response) { accent } else { rgb(p.border) }), egui::StrokeKind::Inside);
+        if response.has_focus() && enabled {
+            let corner = rect.left_top() + egui::vec2(3.0, 3.0);
+            painter.line_segment([corner, corner + egui::vec2(5.0, 0.0)], egui::Stroke::new(1.0_f32, rgb(p.secondary)));
+        }
         painter.rect_filled(track, 1, rgb(p.border));
         let x = track.left() + track.width() * f32::from(*self.value) / f32::from(self.max.max(1));
         painter.rect_filled(egui::Rect::from_min_max(track.min, egui::pos2(x, track.bottom())), 1, accent);

@@ -42,36 +42,14 @@ fn pcm(cue: Cue) -> Vec<u8> {
     output
 }
 
-// Quiet filtered broadband ventilation texture, not a recorded server or music.
-fn ambient_pcm() -> Vec<u8> {
-    let count = RATE * 3;
-    let mut data = Vec::with_capacity(count * 2);
-    let mut seed = 0x6f31_8abdu32;
-    let (mut low, mut slow) = (0.0_f32, 0.0_f32);
-    for i in 0..count {
-        seed ^= seed << 13;
-        seed ^= seed >> 17;
-        seed ^= seed << 5;
-        let noise = (seed as f32 / u32::MAX as f32) * 2.0 - 1.0;
-        low += 0.12 * (noise - low);
-        slow += 0.012 * (low - slow);
-        let fade = (i as f32 / 2400.0).min(1.0)
-            * ((count - 1 - i) as f32 / 2400.0).min(1.0);
-        let sample = (low * 0.045 + slow * 0.035) * fade;
-        data.extend_from_slice(&((sample * f32::from(i16::MAX)) as i16).to_le_bytes());
-    }
-    data
-}
-
 struct Playback {
     child: Child,
     writer: Option<JoinHandle<std::io::Result<()>>>,
     started: Instant,
-    ambient: bool,
 }
 
 impl Playback {
-    fn start(bytes: Vec<u8>, ambient: bool) -> Result<Self, String> {
+    fn start(bytes: Vec<u8>) -> Result<Self, String> {
         let mut child = Command::new("paplay")
             .args(["--raw", "--format=s16le", "--rate=24000", "--channels=1"])
             .stdin(Stdio::piped())
@@ -87,7 +65,7 @@ impl Playback {
         let writer = thread::Builder::new().name("compute-audio-pipe".into())
             .spawn(move || input.write_all(&bytes));
         match writer {
-            Ok(writer) => Ok(Self { child, writer: Some(writer), started: Instant::now(), ambient }),
+            Ok(writer) => Ok(Self { child, writer: Some(writer), started: Instant::now() }),
             Err(_) => {
                 let _ = child.kill();
                 let _ = child.wait();
@@ -135,7 +113,7 @@ fn set_status(status: &Mutex<String>, message: &str) {
     }
 }
 
-fn worker(rx: Receiver<Cue>, enabled: Arc<AtomicBool>, ambient: Arc<AtomicBool>, status: Arc<Mutex<String>>) {
+fn worker(rx: Receiver<Cue>, enabled: Arc<AtomicBool>, status: Arc<Mutex<String>>) {
     let mut playing: Option<Playback> = None;
     let mut pending = None;
     let mut retry_at = Instant::now();
@@ -150,10 +128,6 @@ fn worker(rx: Receiver<Cue>, enabled: Arc<AtomicBool>, ambient: Arc<AtomicBool>,
             pending = None;
             continue;
         }
-        let ambience = ambient.load(Ordering::Relaxed);
-        if playing.as_ref().is_some_and(|p| p.ambient && (!ambience || pending.is_some())) {
-            playing = None;
-        }
         if let Some(result) = playing.as_mut().and_then(Playback::poll) {
             playing = None;
             match result {
@@ -165,15 +139,8 @@ fn worker(rx: Receiver<Cue>, enabled: Arc<AtomicBool>, ambient: Arc<AtomicBool>,
             }
         }
         if playing.is_none() && Instant::now() >= retry_at {
-            let next = if let Some(cue) = pending.take() {
-                Some((pcm(cue), false))
-            } else if ambience {
-                Some((ambient_pcm(), true))
-            } else {
-                None
-            };
-            if let Some((bytes, is_ambient)) = next {
-                match Playback::start(bytes, is_ambient) {
+            if let Some(cue) = pending.take() {
+                match Playback::start(pcm(cue)) {
                     Ok(playback) => playing = Some(playback),
                     Err(message) => {
                         set_status(&status, &message);
@@ -187,7 +154,6 @@ fn worker(rx: Receiver<Cue>, enabled: Arc<AtomicBool>, ambient: Arc<AtomicBool>,
 
 pub struct Audio {
     enabled: Arc<AtomicBool>,
-    ambient: Arc<AtomicBool>,
     sender: Option<SyncSender<Cue>>,
     status: Arc<Mutex<String>>,
 }
@@ -196,7 +162,6 @@ impl Audio {
     pub fn new() -> Self {
         Self {
             enabled: Arc::new(AtomicBool::new(false)),
-            ambient: Arc::new(AtomicBool::new(false)),
             sender: None,
             status: Arc::new(Mutex::new(String::new())),
         }
@@ -206,27 +171,17 @@ impl Audio {
         self.enabled.load(Ordering::Relaxed)
     }
 
-    pub fn ambient(&self) -> bool {
-        self.ambient.load(Ordering::Relaxed)
-    }
-
-    pub fn set_ambient(&mut self, enabled: bool) {
-        self.ambient.store(enabled && self.enabled(), Ordering::Relaxed);
-    }
-
     pub fn set_enabled(&mut self, enabled: bool) {
         self.enabled.store(enabled, Ordering::Relaxed);
         if !enabled {
-            self.ambient.store(false, Ordering::Relaxed);
             return;
         }
         if self.sender.is_none() {
             let (tx, rx) = sync_channel(2);
             let flag = Arc::clone(&self.enabled);
-            let ambient = Arc::clone(&self.ambient);
             let status = Arc::clone(&self.status);
             let task = thread::Builder::new().name("compute-audio".into())
-                .spawn(move || worker(rx, flag, ambient, status));
+                .spawn(move || worker(rx, flag, status));
             if task.is_ok() {
                 self.sender = Some(tx);
             } else {
@@ -277,25 +232,11 @@ mod tests {
     }
 
     #[test]
-    fn ventilation_is_quiet_deterministic_and_faded() {
-        let bytes = ambient_pcm();
-        assert_eq!(bytes.len(), RATE * 3 * 2);
-        assert_eq!(bytes, ambient_pcm());
-        let samples: Vec<_> = bytes.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
-        assert_eq!(samples[0], 0);
-        assert_eq!(*samples.last().unwrap(), 0);
-        assert!(samples.iter().any(|s| s.abs() > 100));
-        assert!(samples.iter().all(|s| s.abs() < 2500));
-    }
-
-    #[test]
     fn muted_audio_does_not_start_worker() {
         let mut audio = Audio::new();
         audio.play(Cue::Won);
         audio.set_enabled(false);
-        audio.set_ambient(true);
         assert!(!audio.enabled());
-        assert!(!audio.ambient());
         assert!(audio.sender.is_none());
     }
 }
