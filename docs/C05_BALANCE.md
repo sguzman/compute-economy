@@ -25,3 +25,6 @@ See [C05_B01_REPORT.md](C05_B01_REPORT.md) and [raw matrix](C05_B01.csv). 144 un
 
 ## B01 acceptance
 Core [48371615798](https://github.com/sguzman/compute-economy/actions/runs/48371615798): Cargo and Forge each passed 41 tests; both 144-row outputs were exactly identical to each other and the archived CSV. B01 complete. B02 training on [c05-calibration](https://github.com/sguzman/compute-economy/tree/c05-calibration) (af2322e), B03 independent baseline on [c05-capital](https://github.com/sguzman/compute-economy/tree/c05-capital) (35678ce). Both experimental branches are isolated from live rules; B02 training CI queued and B03 not yet verified.
+
+## B02/B03 measured baseline
+See [combined report](C05_B02_B03_REPORT.md), [training CSV](C05_B02_TRAIN.csv), [capital CSV](C05_B03_BASE.csv). Both experimental core runs passed and matched exactly; all prior queued UI passed. Expansion saturation requires depth screen before final rules selection. B03 baseline complete, final balance not yet accepted.
