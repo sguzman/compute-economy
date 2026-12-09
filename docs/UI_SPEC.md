@@ -5,3 +5,6 @@ Acceptance: compare both themes and three density presets, readable at 720p and 
 
 ## C04 integration boundary
 The native prototype now targets the shared World rather than isolated Business. Initial migration preserves C02 interaction fixtures while exposing real group equity, parent net profit, shared market quantities and a live company summary. This is a transitional functional layout, explicitly rejected for final visual quality by D05. Subsequent C04 screens must expose real hardware, energy, crypto, AI, finance, corporate and news commands; no placeholders represented as complete. C06 production redesign is mandatory.
+
+## C04 functional screens
+Overview retains initial purchase/advance controls and actual world settlements. Operations exposes installed capacity, regional tariff contract, agent subscription and hardware resale. Markets exposes holdings, book/market values, exchange inventory, ten-coin purchases, full sale and reward retention toggle commands. Finance exposes principal, credit, asset categories, $500 borrowing/repayment; Companies exposes rival status and acquisitions; News renders typed actual events. Initial bounded controls are for functional integration, not final UX. Region choice, variable trade sizes and explicit state of reward retention still need integration; C06 visual quality gate remains mandatory.

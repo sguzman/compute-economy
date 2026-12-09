@@ -31,13 +31,16 @@ wait_for '^facility-texture-loaded: facility-expanded$'
 click_control advance
 wait_for '^qa-day: 1$'
 xdotool key space
-wait_for '^qa-day: 2
+wait_for '^qa-day: 2$'
+wait_for '^qa-cash-samples: 3$'
+wait_for '^qa-world-settlements: 4$'
 bash ../../scripts/capture-ui.sh "$pid" screenshots/interaction-after.png
-echo 'Native input checks passed: purchase, artwork transition, mouse advance, keyboard advance.'
-
-wait_for '^qa-cash-samples: 3
-bash ../../scripts/capture-ui.sh "$pid" screenshots/interaction-after.png
-echo 'Native input checks passed: purchase, artwork transition, mouse advance, keyboard advance.'
-
-bash ../../scripts/capture-ui.sh "$pid" screenshots/interaction-after.png
-echo 'Native input checks passed: purchase, artwork transition, mouse advance, keyboard advance.'
+click_control page-Operations
+click_control power-contract
+wait_for '^qa-contract: true$'
+click_control page-Finance
+click_control borrow
+wait_for '^qa-debt: 50000$'
+click_control repay
+wait_for '^qa-debt: 0$'
+echo 'Native input checks passed: purchase, artwork, mouse/keyboard advance, shared settlement, contract, borrowing and repayment.'

@@ -1,9 +1,22 @@
 use compute_economy::economy::{Hardware, PowerRegion};
-use compute_economy::economy::shared::{World, WorldReport};
+use compute_economy::economy::shared::{News, World, WorldReport};
 use compute_economy::presentation::{Density, Overview, Preferences, Theme, money};
 use eframe::egui;
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Page {
+    Overview,
+    Operations,
+    Markets,
+    Finance,
+    Companies,
+    News,
+}
+
+const COMPANY_NAMES: [&str; 4] = ["Your company", "Mining specialist", "Inference specialist", "Adaptive rival"];
+
 struct Dashboard {
+    page: Page,
     world: World,
     prefs: Preferences,
     allocation: u8,
@@ -38,6 +51,7 @@ impl Dashboard {
         let cash_history = std::collections::VecDeque::from([(0, world.firms()[0].accounts().cash())]);
         Self {
             world,
+            page: Page::Overview,
             prefs: Preferences { theme, density },
             allocation: 50,
             last: None,
@@ -136,6 +150,138 @@ impl Dashboard {
         ui.label(egui::RichText::new(if count == 1 { "Advance days to build history." } else { "Local range · up to 30 settled days" }).small().weak());
     }
 
+    fn operations(&mut self, ui: &mut egui::Ui) {
+        ui.heading("Infrastructure & AI services");
+        let firm = &self.world.firms()[0];
+        let enabled = !firm.insolvent();
+        ui.label(format!("Grid: {} / {} W · {:?}", firm.installed_watts().unwrap(), firm.region().grid_limit_watts(), firm.region()));
+        ui.label(format!("Effective electricity: {} / kWh", money(firm.effective_power_tariff().into())));
+        let contract = firm.power_contract();
+        if let Some(c) = contract {
+            ui.label(format!("Fixed contract: {} days remaining", c.days_remaining));
+        } else {
+            ui.label("Spot electricity rate");
+        }
+        let sign = ui.add_enabled(enabled && contract.is_none(), egui::Button::new("Sign 30-day fixed tariff"));
+        self.trace_control(ui, &sign, "power-contract");
+        if sign.clicked() {
+            self.notice = format!("{:?}", self.world.sign_fixed_power_contract());
+            if self.qa_trace { eprintln!("qa-contract: {}", self.world.firms()[0].power_contract().is_some()); }
+        }
+        ui.separator();
+        let mut slots = self.world.firms()[0].agent_slots();
+        let response = ui.add_enabled(enabled, egui::Slider::new(&mut slots, 0..=20).text("Agent slots"));
+        if response.changed() {
+            self.notice = format!("{:?}", self.world.set_agent_slots(slots));
+        }
+        ui.label("Each slot costs $0.05 per day; successful enhancement earns $0.12.");
+        ui.separator();
+        ui.heading("Installed hardware");
+        for tier in [Hardware::Entry, Hardware::Balanced, Hardware::Efficient] {
+            let inventory = self.world.firms()[0].inventory(tier);
+            ui.horizontal_wrapped(|ui| {
+                ui.label(format!("{tier:?} · {} owned · Book {} · Resale total {} · Oldest {} days", inventory.count, money(inventory.book_cents.into()), money(inventory.resale_cents.into()), inventory.oldest_days));
+                if ui.add_enabled(enabled && inventory.count > 0, egui::Button::new("Sell oldest")).clicked() {
+                    self.notice = format!("{:?}", self.world.sell(tier, 1));
+                }
+            });
+        }
+    }
+
+    fn markets(&mut self, ui: &mut egui::Ui) {
+        ui.heading("Cryptocurrency exchange");
+        let firm = &self.world.firms()[0];
+        let enabled = !firm.insolvent();
+        let price = self.world.benchmark().mining_cents_per_unit;
+        let coins = firm.coins();
+        let cash = firm.accounts().cash();
+        ui.label(format!("Coin quote {} · Exchange supply {}", money(price.into()), self.world.exchange_coins()));
+        ui.label(format!("Held {} · Book {} · Market value {}", coins, money(firm.accounts().coin_book().into()), money(i128::from(coins) * i128::from(price))));
+        ui.horizontal(|ui| {
+            if ui.add_enabled(enabled && cash >= price * 10 && self.world.exchange_coins() >= 10, egui::Button::new("Buy 10 coins")).clicked() {
+                self.notice = format!("{:?}", self.world.buy_coins(10));
+            }
+            if ui.add_enabled(enabled && coins > 0, egui::Button::new("Sell all coins")).clicked() {
+                self.notice = format!("{:?}", self.world.sell_coins(coins));
+            }
+        });
+        ui.horizontal(|ui| {
+            if ui.add_enabled(enabled, egui::Button::new("Retain mining rewards")).clicked() {
+                self.notice = format!("{:?}", self.world.retain_mining_rewards(true));
+            }
+            if ui.add_enabled(enabled, egui::Button::new("Auto-sell mining rewards")).clicked() {
+                self.notice = format!("{:?}", self.world.retain_mining_rewards(false));
+            }
+        });
+        ui.label(format!("Previous total mining work: {}", self.world.previous_mining_work()));
+    }
+
+    fn finance(&mut self, ui: &mut egui::Ui) {
+        ui.heading("Capital & financing");
+        let firm = &self.world.firms()[0];
+        let a = firm.accounts();
+        let enabled = !firm.insolvent();
+        let available = firm.credit_limit() - a.debt();
+        ui.label(format!("Cash {} · Principal {} · Undrawn credit {}", money(a.cash().into()), money(a.debt().into()), money(available.into())));
+        ui.label(format!("Equipment {} · Coins {} · Subsidiary investments {}", money(a.equipment().into()), money(a.coin_book().into()), money(a.investment().into())));
+        ui.label(format!("Unpaid bills {} · Parent profit {} · Group equity {}", money(a.payable().into()), money(a.profit()), money(self.world.group_net_assets())));
+        let borrow = ui.add_enabled(enabled && available >= 50_000, egui::Button::new("Borrow $500"));
+        self.trace_control(ui, &borrow, "borrow");
+        if borrow.clicked() {
+            self.notice = format!("{:?}", self.world.borrow(50_000));
+            if self.qa_trace { eprintln!("qa-debt: {}", self.world.firms()[0].accounts().debt()); }
+        }
+        let payment = a.debt().min(a.cash()).min(50_000);
+        let repay = ui.add_enabled(enabled && payment > 0, egui::Button::new(format!("Repay {}", money(payment.into()))));
+        self.trace_control(ui, &repay, "repay");
+        if repay.clicked() {
+            self.notice = format!("{:?}", self.world.repay(payment));
+            if self.qa_trace { eprintln!("qa-debt: {}", self.world.firms()[0].accounts().debt()); }
+        }
+        ui.label("Interest: 0.05% of outstanding principal per day.");
+    }
+
+    fn companies(&mut self, ui: &mut egui::Ui) {
+        ui.heading("Corporate holdings");
+        for (index, name) in COMPANY_NAMES.iter().enumerate().skip(1) {
+            let firm = &self.world.firms()[index];
+            let price = self.world.valuation(index);
+            let owned = self.world.owns(index);
+            let enabled = !owned && !firm.insolvent() && !self.world.firms()[0].insolvent()
+                && price.as_ref().is_ok_and(|p| *p <= self.world.firms()[0].accounts().cash());
+            ui.horizontal_wrapped(|ui| {
+                ui.strong(*name);
+                ui.label(format!("{} compute · {} cash", firm.capacity().unwrap(), money(firm.accounts().cash().into())));
+                ui.label(if owned { "Subsidiary" } else if firm.insolvent() { "Insolvent" } else { "Independent" });
+            });
+            let label = price.map(|p| format!("Acquire for {}", money(p.into()))).unwrap_or_else(|_| "Valuation unavailable".into());
+            if ui.add_enabled(enabled, egui::Button::new(label)).clicked() {
+                self.notice = format!("{:?}", self.world.acquire(index));
+            }
+            ui.separator();
+        }
+    }
+
+    fn news(&self, ui: &mut egui::Ui) {
+        ui.heading("Market intelligence");
+        if self.world.recent_news().is_empty() {
+            ui.label("No events yet. Advance a day to observe market developments.");
+        }
+        for item in self.world.recent_news().iter().rev() {
+            let headline = match item.event {
+                News::Acquisition { firm, price } => format!("{} acquired for {}", COMPANY_NAMES[firm], money(price.into())),
+                News::Expansion { firm, hardware } => format!("{} adds {hardware:?} equipment", COMPANY_NAMES[firm]),
+                News::Insolvency { firm, unpaid } => format!("{} insolvent: {} unpaid", COMPANY_NAMES[firm], money(unpaid.into())),
+                News::InferenceCompetition { requested, served } => format!("Inference competition: {served} of {requested} requested units served"),
+                News::MiningCompetition { work, coins } => format!("Mining dilution: {coins} coins from {work} work units"),
+                News::PowerPrice { previous, current } => format!("Power benchmark: {previous} to {current} cents/kWh"),
+                News::CoinPrice { previous, current } => format!("Coin quote: {previous} to {current} cents"),
+            };
+            ui.label(format!("DAY {:03} · {headline}", item.day));
+            ui.separator();
+        }
+    }
+
     fn metric(ui: &mut egui::Ui, label: &str, value: String) {
         ui.vertical(|ui| {
             ui.label(egui::RichText::new(label).small().weak());
@@ -163,7 +309,7 @@ impl eframe::App for Dashboard {
                                 if self.cash_history.len() > 31 { self.cash_history.pop_front(); }
                                 if self.qa_trace { eprintln!("qa-cash-samples: {}", self.cash_history.len()); }
                                 if self.qa_trace { eprintln!("qa-day: {}", self.day); }
-                                self.last = Some(report);
+                                            self.last = Some(report);
                                 self.notice.clear();
                             }
                             Err(err) => self.notice = format!("{err:?}"),
@@ -181,8 +327,25 @@ impl eframe::App for Dashboard {
                     });
             });
         });
+        egui::TopBottomPanel::top("navigation").show(ctx, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                for page in [Page::Overview, Page::Operations, Page::Markets, Page::Finance, Page::Companies, Page::News] {
+                    let response = ui.selectable_value(&mut self.page, page, format!("{page:?}"));
+                    self.trace_control(ui, &response, &format!("page-{page:?}"));
+                }
+            });
+            ui.label(&self.notice);
+        });
         egui::CentralPanel::default().show(ctx, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
+                match self.page {
+                    Page::Operations => { self.operations(ui); return; }
+                    Page::Markets => { self.markets(ui); return; }
+                    Page::Finance => { self.finance(ui); return; }
+                    Page::Companies => { self.companies(ui); return; }
+                    Page::News => { self.news(ui); return; }
+                    Page::Overview => {}
+                }
                 let view = Overview::from_business(&self.world.firms()[0]).expect("valid firm");
                 ui.heading("Business overview");
                 ui.label(egui::RichText::new("Operations / Daily settlement").weak());
