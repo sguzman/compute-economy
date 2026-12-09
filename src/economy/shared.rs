@@ -123,6 +123,10 @@ impl World {
         self.exchange_coins
     }
 
+    pub fn set_agent_slots(&mut self, slots: u8) -> Result<(), Error> {
+        self.firms[0].set_agent_slots(slots)
+    }
+
     pub fn retain_mining_rewards(&mut self, retain: bool) -> Result<(), Error> {
         if self.firms[0].insolvent() {
             return Err(Error::Insolvent);
@@ -245,6 +249,22 @@ mod tests {
         assert_eq!(distribute([10; 4], 3, 0), [1, 1, 1, 0]);
         assert_eq!(distribute([10; 4], 3, 1), [0, 1, 1, 1]);
         assert_eq!(distribute([0; 4], 0, 0), [0; 4]);
+    }
+
+    #[test]
+    fn agents_do_not_multiply_shared_customer_demand() {
+        let mut world = World::new(1_000_000, 42, PowerRegion::Standard).unwrap();
+        world.buy(Hardware::Balanced, 1).unwrap();
+        world.allocate(0).unwrap();
+        world.set_agent_slots(20).unwrap();
+        world.benchmark.inference_demand = 5;
+        let report = world.advance().unwrap();
+        let player = report.settlements[0].unwrap();
+        assert_eq!(report.inference_served, 5);
+        assert_eq!(player.agent_jobs, player.inference_units);
+        assert!(player.agent_successes <= player.agent_jobs);
+        assert_eq!(player.agent_cost, 100);
+        assert!(world.firms().iter().all(|firm| firm.accounts().balanced()));
     }
 
     #[test]

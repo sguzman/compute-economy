@@ -3,6 +3,12 @@ use crate::Error;
 
 pub mod shared;
 
+/// Provisional AI agent service economics, cents and daily job slots.
+pub const MAX_AGENT_SLOTS: u8 = 20;
+pub const AGENT_SLOT_COST: i64 = 5;
+pub const AGENT_SUCCESS_PREMIUM: i64 = 12;
+pub const AGENT_RELIABILITY_PERCENT: u64 = 80;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Hardware {
     Entry,
@@ -179,6 +185,10 @@ pub struct DailyReport {
     pub mining_revenue: i64,
     pub coins_retained: i64,
     pub inference_revenue: i64,
+    pub agent_jobs: i64,
+    pub agent_successes: i64,
+    pub agent_revenue: i64,
+    pub agent_cost: i64,
     pub energy_cost: i64,
     pub energy_wh: i64,
     pub depreciation: i64,
@@ -197,6 +207,7 @@ pub struct Business {
     assets: Vec<Asset>,
     coins: i64,
     retain_mining_rewards: bool,
+    agent_slots: u8,
     mining_percent: u8,
     power_contract: Option<PowerContract>,
     region: PowerRegion,
@@ -256,6 +267,7 @@ impl Business {
             assets: Vec::new(),
             coins: 0,
             retain_mining_rewards: false,
+            agent_slots: 0,
             mining_percent: 50,
             power_contract: None,
             region,
@@ -301,6 +313,21 @@ impl Business {
             cents_per_kwh: self.region.tariff(FIXED_TARIFF_CENTS),
             days_remaining: FIXED_TERM_DAYS,
         });
+        Ok(())
+    }
+
+    pub fn agent_slots(&self) -> u8 {
+        self.agent_slots
+    }
+
+    pub fn set_agent_slots(&mut self, slots: u8) -> Result<(), Error> {
+        if self.insolvent() {
+            return Err(Error::Insolvent);
+        }
+        if slots > MAX_AGENT_SLOTS {
+            return Err(Error::AgentLimitExceeded);
+        }
+        self.agent_slots = slots;
         Ok(())
     }
 
@@ -507,7 +534,17 @@ impl Business {
         };
         let retained_value = mul(coins_retained, self.market.mining_cents_per_unit)?;
         let inference_revenue = mul(inference, self.market.inference_cents_per_unit)?;
-        let revenue = add(mining_revenue, inference_revenue)?;
+        // Each slot can enhance one fulfilled inference job. Failures still
+        // deliver the underlying inference service, but earn no agent premium.
+        let agent_jobs = inference.min(i64::from(self.agent_slots));
+        let mut agent_rng = self.rng ^ 0xa431_37c9_3f85_d2e1;
+        let agent_successes = (0..agent_jobs)
+            .filter(|_| next_random(&mut agent_rng) % 100 < AGENT_RELIABILITY_PERCENT)
+            .count() as i64;
+        let agent_revenue = mul(agent_successes, AGENT_SUCCESS_PREMIUM)?;
+        let agent_cost = mul(i64::from(self.agent_slots), AGENT_SLOT_COST)?;
+        let revenue = add(add(mining_revenue, inference_revenue)?, agent_revenue)?;
+        let operating_bill = add(energy, agent_cost)?;
         let mut updated = self.clone();
         updated.day = updated.day.checked_add(1).ok_or(Error::Overflow)?;
         updated.accounts.revenue = add(updated.accounts.revenue, revenue)?;
@@ -515,11 +552,11 @@ impl Business {
         updated.accounts.coin_book = add(updated.accounts.coin_book, retained_value)?;
         let depreciation = updated.assets.iter_mut().map(Asset::age).sum::<i64>();
         updated.accounts.equipment -= depreciation;
-        updated.accounts.expense = add(add(updated.accounts.expense, energy)?, depreciation)?;
+        updated.accounts.expense = add(add(updated.accounts.expense, operating_bill)?, depreciation)?;
         let available = add(updated.accounts.cash, revenue - retained_value)?;
-        let payment = available.min(energy);
+        let payment = available.min(operating_bill);
         updated.accounts.cash = available - payment;
-        updated.accounts.payable = energy - payment;
+        updated.accounts.payable = operating_bill - payment;
         let report = DailyReport {
             day: updated.day,
             market: self.market,
@@ -528,6 +565,10 @@ impl Business {
             mining_revenue,
             coins_retained,
             inference_revenue,
+            agent_jobs,
+            agent_successes,
+            agent_revenue,
+            agent_cost,
             energy_cost: energy,
             energy_wh,
             depreciation,
@@ -797,6 +838,57 @@ mod tests {
         assert_eq!(firm.advance().unwrap().depreciation, 0);
         firm.sell(Hardware::Efficient, 2).unwrap();
         assert_eq!(firm.accounts().equipment(), 0);
+        assert!(firm.accounts().balanced());
+    }
+
+    #[test]
+    fn agent_service_is_bounded_and_replayable() {
+        let mut base = Business::new(1_000_000, 42).unwrap();
+        base.buy(Hardware::Balanced, 1).unwrap();
+        base.allocate(0).unwrap();
+        let mut enhanced = base.clone();
+        enhanced.set_agent_slots(10).unwrap();
+        let mut successes = 0;
+        let mut failures = 0;
+        for _ in 0..40 {
+            let a = base.advance().unwrap();
+            let b = enhanced.advance().unwrap();
+            assert_eq!(a.market, b.market);
+            assert_eq!(a.inference_units, b.inference_units);
+            assert_eq!(a.energy_cost, b.energy_cost);
+            assert_eq!(b.agent_jobs, 10);
+            assert!(b.agent_successes <= b.agent_jobs);
+            assert_eq!(b.agent_cost, 50);
+            assert_eq!(b.agent_revenue, b.agent_successes * 12);
+            successes += b.agent_successes;
+            failures += b.agent_jobs - b.agent_successes;
+            assert!(enhanced.accounts().balanced());
+        }
+        assert!(successes > 0 && failures > 0);
+        let mut replay = enhanced.clone();
+        assert_eq!(enhanced.advance(), replay.advance());
+        assert_eq!(enhanced, replay);
+    }
+
+    #[test]
+    fn idle_agents_cost_cash_and_limits_are_atomic() {
+        let mut firm = Business::new(100, 42).unwrap();
+        firm.set_agent_slots(10).unwrap();
+        let before = firm.clone();
+        assert_eq!(
+            firm.set_agent_slots(MAX_AGENT_SLOTS + 1),
+            Err(Error::AgentLimitExceeded)
+        );
+        assert_eq!(firm, before);
+        let report = firm.advance().unwrap();
+        assert_eq!(report.agent_jobs, 0);
+        assert_eq!(report.agent_revenue, 0);
+        assert_eq!(report.agent_cost, 50);
+        assert_eq!(report.cash, 50);
+        firm.set_agent_slots(20).unwrap();
+        let report = firm.advance().unwrap();
+        assert_eq!(report.unpaid, 50);
+        assert!(firm.insolvent());
         assert!(firm.accounts().balanced());
     }
 
