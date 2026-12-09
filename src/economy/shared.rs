@@ -5,6 +5,7 @@ use crate::Error;
 pub const FIRM_COUNT: usize = 4;
 /// Daily maximum issuance of fictional coin units.
 pub const DAILY_COIN_LIMIT: i64 = 100;
+pub const INITIAL_EXCHANGE_COINS: i64 = 10_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Policy {
@@ -33,6 +34,7 @@ pub struct World {
     rng: u64,
     benchmark: Market,
     previous_mining_work: i64,
+    exchange_coins: i64,
     firms: [Business; FIRM_COUNT],
 }
 
@@ -84,6 +86,7 @@ impl World {
             rng,
             benchmark,
             previous_mining_work: 0,
+            exchange_coins: INITIAL_EXCHANGE_COINS,
             firms,
         })
     }
@@ -114,6 +117,40 @@ impl World {
 
     pub fn sign_fixed_power_contract(&mut self) -> Result<(), Error> {
         self.firms[0].sign_fixed_power_contract()
+    }
+
+    pub fn exchange_coins(&self) -> i64 {
+        self.exchange_coins
+    }
+
+    pub fn retain_mining_rewards(&mut self, retain: bool) -> Result<(), Error> {
+        if self.firms[0].insolvent() {
+            return Err(Error::Insolvent);
+        }
+        self.firms[0].retain_mining_rewards = retain;
+        Ok(())
+    }
+
+    pub fn buy_coins(&mut self, count: i64) -> Result<(), Error> {
+        if count < 0 {
+            return Err(Error::NegativeAmount);
+        }
+        if count > self.exchange_coins {
+            return Err(Error::InsufficientInventory);
+        }
+        self.firms[0].buy_coins(count, self.benchmark.mining_cents_per_unit)?;
+        self.exchange_coins -= count;
+        Ok(())
+    }
+
+    pub fn sell_coins(&mut self, count: i64) -> Result<i64, Error> {
+        if count < 0 {
+            return Err(Error::NegativeAmount);
+        }
+        let exchange = super::add(self.exchange_coins, count)?;
+        let proceeds = self.firms[0].sell_coins(count, self.benchmark.mining_cents_per_unit)?;
+        self.exchange_coins = exchange;
+        Ok(proceeds)
     }
 
     pub fn advance(&mut self) -> Result<WorldReport, Error> {
@@ -182,6 +219,9 @@ impl World {
                 .map(|r| r.inference_units)
                 .sum(),
         };
+        let retained: i64 = settlements.iter().flatten().map(|r| r.coins_retained).sum();
+        updated.exchange_coins =
+            super::add(updated.exchange_coins, report.coins_issued - retained)?;
         updated.day = day;
         updated.previous_mining_work = report.mining_work;
         updated.benchmark = next_market(&mut updated.rng);
@@ -205,6 +245,51 @@ mod tests {
         assert_eq!(distribute([10; 4], 3, 0), [1, 1, 1, 0]);
         assert_eq!(distribute([10; 4], 3, 1), [0, 1, 1, 1]);
         assert_eq!(distribute([0; 4], 0, 0), [0; 4]);
+    }
+
+    #[test]
+    fn retained_rewards_and_trades_conserve_coins_and_balance() {
+        let mut world = World::new(1_000_000, 42, PowerRegion::Standard).unwrap();
+        world.buy(Hardware::Balanced, 1).unwrap();
+        world.allocate(100).unwrap();
+        world.retain_mining_rewards(true).unwrap();
+        world.benchmark.mining_cents_per_unit = 10;
+        world.buy_coins(7).unwrap();
+        assert_eq!(world.firms()[0].accounts().coin_book(), 70);
+        let before = world.clone();
+        assert_eq!(
+            world.buy_coins(INITIAL_EXCHANGE_COINS),
+            Err(Error::InsufficientInventory)
+        );
+        assert_eq!(world, before);
+        let report = world.advance().unwrap();
+        let reward = report.coin_rewards[0];
+        let player = &world.firms()[0];
+        assert_eq!(player.coins(), 7 + reward);
+        assert_eq!(player.accounts().coin_book(), (7 + reward) * 10);
+        assert_eq!(report.settlements[0].unwrap().coins_retained, reward);
+        assert_eq!(
+            world.exchange_coins() + player.coins(),
+            INITIAL_EXCHANGE_COINS + report.coins_issued
+        );
+        let before = world.clone();
+        assert_eq!(
+            world.sell_coins(player.coins() + 1),
+            Err(Error::InsufficientInventory)
+        );
+        assert_eq!(world, before);
+        let count = world.firms()[0].coins();
+        let cash = world.firms()[0].accounts().cash();
+        world.benchmark.mining_cents_per_unit = 20;
+        assert_eq!(world.sell_coins(count).unwrap(), count * 20);
+        assert_eq!(world.firms()[0].accounts().cash(), cash + count * 20);
+        assert_eq!(world.firms()[0].accounts().coin_book(), 0);
+        assert_eq!(world.firms()[0].coins(), 0);
+        assert_eq!(
+            world.exchange_coins(),
+            INITIAL_EXCHANGE_COINS + report.coins_issued
+        );
+        assert!(world.firms().iter().all(|f| f.accounts().balanced()));
     }
 
     #[test]

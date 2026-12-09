@@ -103,3 +103,6 @@ Core 48195519615 and UI 48195519593 passed on cdec6e8. Added shared daily coin i
 
 ## C03 mining CI correction
 Run 48196387716 on 9c490ac: Forge passed; Cargo stopped at a single rustfmt line wrap. Corrected precisely as CI reported. UI run 48196387665 still running at check. Rerun pending; next verify before extending cryptocurrency mechanics. No human action. Keep responses and tool output compact.
+
+## C03 cryptocurrency verification / holdings and exchange
+Core 48196593617 and graphical 48196594031 passed on 89962dd. Implemented optional player reward retention, historical-cost coin asset accounting, finite external exchange inventory, buy/sell with weighted-average basis and realized gain/loss; auto-sale default unchanged. Net assets include coin book value. Added conservation/accounting/atomic rejection test. Exchange fiat liquidity abstract; no endogenous quote impact or GUI yet. CI pending. Next verify and proceed to AI services/agents. Keep tool output compact.

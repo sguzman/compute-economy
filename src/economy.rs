@@ -136,6 +136,7 @@ pub struct PowerContract {
 pub struct Accounts {
     cash: i64,
     equipment: i64,
+    coin_book: i64,
     payable: i64,
     opening_equity: i64,
     revenue: i64,
@@ -151,6 +152,10 @@ impl Accounts {
         self.equipment
     }
 
+    pub fn coin_book(&self) -> i64 {
+        self.coin_book
+    }
+
     pub fn payable(&self) -> i64 {
         self.payable
     }
@@ -160,7 +165,7 @@ impl Accounts {
     }
 
     pub fn balanced(&self) -> bool {
-        i128::from(self.cash) + i128::from(self.equipment)
+        i128::from(self.cash) + i128::from(self.equipment) + i128::from(self.coin_book)
             == i128::from(self.payable) + i128::from(self.opening_equity) + self.profit()
     }
 }
@@ -172,6 +177,7 @@ pub struct DailyReport {
     pub mining_units: i64,
     pub inference_units: i64,
     pub mining_revenue: i64,
+    pub coins_retained: i64,
     pub inference_revenue: i64,
     pub energy_cost: i64,
     pub energy_wh: i64,
@@ -189,6 +195,8 @@ pub struct Business {
     accounts: Accounts,
     hardware: [i64; 3],
     assets: Vec<Asset>,
+    coins: i64,
+    retain_mining_rewards: bool,
     mining_percent: u8,
     power_contract: Option<PowerContract>,
     region: PowerRegion,
@@ -238,6 +246,7 @@ impl Business {
             accounts: Accounts {
                 cash: capital,
                 equipment: 0,
+                coin_book: 0,
                 payable: 0,
                 opening_equity: capital,
                 revenue: 0,
@@ -245,6 +254,8 @@ impl Business {
             },
             hardware: [0; 3],
             assets: Vec::new(),
+            coins: 0,
+            retain_mining_rewards: false,
             mining_percent: 50,
             power_contract: None,
             region,
@@ -291,6 +302,59 @@ impl Business {
             days_remaining: FIXED_TERM_DAYS,
         });
         Ok(())
+    }
+
+    pub fn coins(&self) -> i64 {
+        self.coins
+    }
+
+    fn buy_coins(&mut self, count: i64, price: i64) -> Result<(), Error> {
+        if self.insolvent() {
+            return Err(Error::Insolvent);
+        }
+        if count < 0 {
+            return Err(Error::NegativeAmount);
+        }
+        let cost = mul(count, price)?;
+        if cost > self.accounts.cash {
+            return Err(Error::InsufficientCash);
+        }
+        let mut updated = self.clone();
+        updated.coins = add(updated.coins, count)?;
+        updated.accounts.coin_book = add(updated.accounts.coin_book, cost)?;
+        updated.accounts.cash -= cost;
+        *self = updated;
+        Ok(())
+    }
+
+    fn sell_coins(&mut self, count: i64, price: i64) -> Result<i64, Error> {
+        if self.insolvent() {
+            return Err(Error::Insolvent);
+        }
+        if count < 0 {
+            return Err(Error::NegativeAmount);
+        }
+        if count > self.coins {
+            return Err(Error::InsufficientInventory);
+        }
+        if count == 0 {
+            return Ok(0);
+        }
+        // Weighted-average cost, with the final sale clearing rounding residue.
+        let basis = (i128::from(self.accounts.coin_book) * i128::from(count)
+            / i128::from(self.coins)) as i64;
+        let proceeds = mul(count, price)?;
+        let mut updated = self.clone();
+        updated.coins -= count;
+        updated.accounts.coin_book -= basis;
+        updated.accounts.cash = add(updated.accounts.cash, proceeds)?;
+        if proceeds >= basis {
+            updated.accounts.revenue = add(updated.accounts.revenue, proceeds - basis)?;
+        } else {
+            updated.accounts.expense = add(updated.accounts.expense, basis - proceeds)?;
+        }
+        *self = updated;
+        Ok(proceeds)
     }
 
     pub fn accounts(&self) -> Accounts {
@@ -434,19 +498,25 @@ impl Business {
         let energy_wh = mul(active_watts, 24)?;
         let energy_numerator = mul(energy_wh, tariff)?;
         let energy = add(energy_numerator, 999)? / 1000;
-        let mining_revenue = mul(
-            reward_units.unwrap_or(mining),
-            self.market.mining_cents_per_unit,
-        )?;
+        let reward = reward_units.unwrap_or(mining);
+        let mining_revenue = mul(reward, self.market.mining_cents_per_unit)?;
+        let coins_retained = if self.retain_mining_rewards {
+            reward
+        } else {
+            0
+        };
+        let retained_value = mul(coins_retained, self.market.mining_cents_per_unit)?;
         let inference_revenue = mul(inference, self.market.inference_cents_per_unit)?;
         let revenue = add(mining_revenue, inference_revenue)?;
         let mut updated = self.clone();
         updated.day = updated.day.checked_add(1).ok_or(Error::Overflow)?;
         updated.accounts.revenue = add(updated.accounts.revenue, revenue)?;
+        updated.coins = add(updated.coins, coins_retained)?;
+        updated.accounts.coin_book = add(updated.accounts.coin_book, retained_value)?;
         let depreciation = updated.assets.iter_mut().map(Asset::age).sum::<i64>();
         updated.accounts.equipment -= depreciation;
         updated.accounts.expense = add(add(updated.accounts.expense, energy)?, depreciation)?;
-        let available = add(updated.accounts.cash, revenue)?;
+        let available = add(updated.accounts.cash, revenue - retained_value)?;
         let payment = available.min(energy);
         updated.accounts.cash = available - payment;
         updated.accounts.payable = energy - payment;
@@ -456,6 +526,7 @@ impl Business {
             mining_units: mining,
             inference_units: inference,
             mining_revenue,
+            coins_retained,
             inference_revenue,
             energy_cost: energy,
             energy_wh,
