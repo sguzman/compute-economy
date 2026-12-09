@@ -4,6 +4,8 @@ use compute_economy::session::{Command, Mode, Outcome, Session};
 use compute_economy::presentation::{Density, OperatingPlan, Overview, Preferences, Theme, money};
 use eframe::egui;
 mod controls;
+mod audio;
+mod hardware_art;
 use controls::Control;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -56,6 +58,7 @@ struct Dashboard {
     applied: Option<Preferences>,
     applied_zoom: Option<f32>,
     qa_trace: bool,
+    audio: audio::Audio,
     facility_textures: std::collections::HashMap<&'static str, Option<egui::TextureHandle>>,
 }
 
@@ -98,6 +101,7 @@ impl Dashboard {
             applied: None,
             applied_zoom: None,
             qa_trace: args.iter().any(|arg| arg == "--qa-trace"),
+            audio: audio::Audio::new(),
             facility_textures: Default::default(),
         }
     }
@@ -805,6 +809,13 @@ impl Dashboard {
                         - i128::from(r.depreciation);
                     self.notice = format!("Day {} closed · Operating earnings {}", self.day, money(margin));
                 }
+                if outcome == Outcome::Won {
+                    self.audio.play(audio::Cue::Won);
+                } else if outcome != Outcome::Active || !self.can_advance() {
+                    self.audio.play(audio::Cue::Failed);
+                } else if self.speed == Speed::Paused {
+                    self.audio.play(audio::Cue::Closed);
+                }
                 if !self.can_advance() {
                     self.set_speed(Speed::Paused);
                     self.page = Page::Mission;
@@ -851,16 +862,9 @@ impl Dashboard {
                 ui.label(egui::RichText::new(name).monospace().strong().color(color(p.accent)));
                 ui.spacing_mut().item_spacing.y = 4.0;
                 if ui.ctx().screen_rect().height() >= 700.0 { ui.label(egui::RichText::new(role).small().weak()); }
-                // Stylized equipment schematic, not an extra simulation entity.
+                // Original representative equipment illustration; not inventory counts.
                 if ui.ctx().screen_rect().height() >= 700.0 {
-                let (response, painter) = ui.allocate_painter(egui::vec2(ui.available_width().min(200.0), 30.0), egui::Sense::hover());
-                let modules = match tier { Hardware::Entry => 1, Hardware::Balanced => 2, Hardware::Efficient => 3 };
-                let box_width = (response.rect.width() - 8.0) / 3.0;
-                for n in 0..modules {
-                    let rect = egui::Rect::from_min_size(response.rect.min + egui::vec2(n as f32 * (box_width + 3.0), 3.0), egui::vec2(box_width, 24.0));
-                    painter.rect_filled(rect, 3.0, color(p.border));
-                    painter.rect_filled(egui::Rect::from_min_size(rect.min + egui::vec2(5.0, 6.0), egui::vec2(3.0, 12.0)), 1.0, color(p.accent));
-                }
+                    hardware_art::draw(ui, tier, self.prefs.theme);
                 }
                 ui.label(format!("+{} compute · {} W", tier.capacity(), tier.watts()));
                 let firm = &self.session.world().firms()[0];
@@ -875,6 +879,7 @@ impl Dashboard {
                         Ok(()) => {
                             let capacity = self.session.world().firms()[0].capacity().unwrap();
                             if self.qa_trace { eprintln!("qa-capacity: {capacity}"); }
+                            self.audio.play(audio::Cue::Installed);
                             ui.ctx().request_repaint();
                             format!("{name} installed · {old} to {capacity} compute")
                         }
@@ -1114,6 +1119,15 @@ impl eframe::App for Dashboard {
                     let response = controls::select(ui, &mut self.page, page, label);
                     self.trace_control(ui, &response, &format!("page-{page:?}"));
                 }
+                ui.separator();
+                let enabled = self.audio.enabled();
+                let sound = ui.add(Control::new(if enabled { "Sound on" } else { "Sound off" }).selected(enabled));
+                self.trace_control(ui, &sound, "sound");
+                if sound.clicked() {
+                    self.audio.set_enabled(!enabled);
+                    if self.qa_trace { eprintln!("qa-sound: {}", !enabled); }
+                }
+                sound.on_hover_text(self.audio.description());
             });
             if !self.notice.is_empty() { ui.label(egui::RichText::new(&self.notice).small()); }
         });
@@ -1142,7 +1156,7 @@ fn main() -> eframe::Result {
     let small = std::env::args().any(|arg| arg == "--small");
     let size: [f32; 2] = if small { [960.0, 540.0] } else if large { [1920.0, 1080.0] } else { [1280.0, 720.0] };
     eframe::run_native(
-        "Compute Economy — integrated prototype",
+        "Compute Economy",
         eframe::NativeOptions {
             viewport: egui::ViewportBuilder::default().with_inner_size(size),
             ..Default::default()

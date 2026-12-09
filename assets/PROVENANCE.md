@@ -1,5 +1,10 @@
 # Asset provenance
 
-No final visual, font or audio assets have been imported yet.
+Production asset approval remains pending; facility images are already present.
 
 For every shipped asset record path, author/source, license or permission, modifications, generation details if applicable, owner approval and any required credits. Reference images are inspiration only and are not distributable assets by default.
+
+## C06 V04 candidate assets
+- Four existing facility PNGs: imported in bc5dc38; see [facility provenance](../docs/FACILITY_ART_PROVENANCE.md). Individual production approval remains pending.
+- `spikes/eframe/src/hardware_art.rs`: original project-authored vector equipment studies, three tier profiles, no imported images; repository license applies. Candidate, not approved final art.
+- `spikes/eframe/src/audio.rs`: original procedural sine-tone cues, no sampled recordings or third-party compositions; repository license applies. Optional Linux paplay output, no bundled player or external music. Candidate, muted at startup; listening and owner approval pending.

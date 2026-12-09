@@ -21,6 +21,9 @@ jobs:
       - name: Build reference candidate
         working-directory: spikes/eframe
         run: cargo build --locked
+      - name: Test presentation and synthesized audio
+        working-directory: spikes/eframe
+        run: cargo test --locked
       - name: Capture theme and density matrix
         working-directory: spikes/eframe
         run: |
