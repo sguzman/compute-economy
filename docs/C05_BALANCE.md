@@ -31,3 +31,6 @@ See [combined report](C05_B02_B03_REPORT.md), [training CSV](C05_B02_TRAIN.csv),
 
 ## B02/B03 acceptance and production integration
 [Depth](C05_DEPTH_REPORT.md), [annual holdout](C05_HOLDOUT_REPORT.md), [capital validation](C05_CAP_VALID_REPORT.md) copied from calibration branch. Holdout 48387498584 exact, capital 48392056621 exact 78 rows and 43 tests each; UI passed. Selected profile 160% AI quote, 300% demand, 200 coin cap, Entry $300. New Session games use selected rules; World::new retains original baseline for historical research. Save CE-JOURNAL-3 stores explicit legacy/calibrated rules token; versions 1 and 2 replay legacy, never silently reprice or change existing outcome. Re-encoding upgrades header but not economy. UI uses active purchase price and coin cap and labels rules in Mission. Native regression and legacy compatibility tests pending. B04 still requires Market Shock and Consolidation plus adverse testing.
+
+## B04 scenario implementation
+Main integration baaca5c verified (core 48394665138, UI 48394665250). Added Market Shock and Consolidation using explicit seeds and initial hardware, global scheduled quote shock (settlements 8–21), transition news and objective predicates. See docs/C05_SCENARIOS.md. Both new modes use calibrated v3 save token and deterministic initial setup. Initial core/native validation pending.

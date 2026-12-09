@@ -49,6 +49,28 @@ impl Ruleset {
 pub enum Mode {
     Sandbox,
     Bootstrap,
+    MarketShock,
+    Consolidation,
+}
+
+impl Mode {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Sandbox => "Sandbox",
+            Self::Bootstrap => "Bootstrap",
+            Self::MarketShock => "Market Shock",
+            Self::Consolidation => "Consolidation",
+        }
+    }
+
+    pub fn deadline(self) -> Option<u64> {
+        match self {
+            Self::Sandbox => None,
+            Self::Bootstrap => Some(30),
+            Self::MarketShock => Some(40),
+            Self::Consolidation => Some(180),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -143,6 +165,29 @@ impl Session {
         let mut session = Self::new_with_rules(1_000_000, 42, PowerRegion::LowCost, ruleset)?;
         session.mode = Mode::Bootstrap;
         Ok(session)
+    }
+
+    pub fn market_shock() -> Result<Self, SaveError> {
+        let mut session = Self::new(300_000, 73, PowerRegion::Standard)?;
+        session.mode = Mode::MarketShock;
+        session.world.enable_market_shock();
+        session.world.buy(Hardware::Efficient, 1)?;
+        session.history[0].1 = session.world.firms()[0].accounts().cash();
+        Ok(session)
+    }
+
+    pub fn consolidation() -> Result<Self, SaveError> {
+        let mut session = Self::new(1_800_000, 91, PowerRegion::LowCost)?;
+        session.mode = Mode::Consolidation;
+        session.world.buy(Hardware::Efficient, 1)?;
+        session.history[0].1 = session.world.firms()[0].accounts().cash();
+        Ok(session)
+    }
+
+    pub fn owned_companies(&self) -> usize {
+        (1..crate::economy::shared::FIRM_COUNT)
+            .filter(|&index| self.world.owns(index))
+            .count()
     }
 
     pub fn ruleset(&self) -> Ruleset {
@@ -241,16 +286,31 @@ impl Session {
                         self.margins.pop_front();
                     }
                 }
-                if self.mode == Mode::Bootstrap {
+                if let Some(deadline) = self.mode.deadline() {
                     let firm = &self.world.firms()[0];
+                    let sustainable = self.margins.len() == 7 && self.operating_margin() > 0;
+                    let won = match self.mode {
+                        Mode::Sandbox => false,
+                        Mode::Bootstrap => sustainable && firm.capacity()? >= 60,
+                        Mode::MarketShock => {
+                            report.day >= 30
+                                && sustainable
+                                && firm.capacity()? >= 60
+                                && firm.accounts().cash() >= 50_000
+                        }
+                        Mode::Consolidation => {
+                            report.day >= 30
+                                && sustainable
+                                && self.owned_companies() > 0
+                                && self.world.group_net_assets() >= i128::from(self.capital)
+                                && firm.accounts().cash() >= 100_000
+                        }
+                    };
                     self.outcome = if firm.insolvent() {
                         Outcome::Lost
-                    } else if self.margins.len() == 7
-                        && self.operating_margin() > 0
-                        && firm.capacity()? >= 60
-                    {
+                    } else if won {
                         Outcome::Won
-                    } else if report.day >= 30 {
+                    } else if report.day >= deadline {
                         Outcome::Lost
                     } else {
                         Outcome::Active
@@ -280,6 +340,8 @@ impl Session {
             match self.mode {
                 Mode::Sandbox => "sandbox",
                 Mode::Bootstrap => "bootstrap",
+                Mode::MarketShock => "shock",
+                Mode::Consolidation => "consolidation",
             },
             self.ruleset.token()
         );
@@ -331,6 +393,12 @@ impl Session {
             )?,
             (VERSION, ["1000000", "42", "low", "bootstrap", rules]) => {
                 Self::bootstrap_with_rules(Ruleset::parse(rules)?)?
+            }
+            (VERSION, ["300000", "73", "standard", "shock", "calibrated"]) => {
+                Self::market_shock()?
+            }
+            (VERSION, ["1800000", "91", "low", "consolidation", "calibrated"]) => {
+                Self::consolidation()?
             }
             _ => return Err(SaveError::InvalidFormat),
         };
@@ -424,6 +492,124 @@ fn parse_command(line: &str) -> Result<Command, SaveError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn visible_forecast(session: &mut Session) {
+        let best = [0, 50, 100]
+            .into_iter()
+            .max_by_key(|&allocation| {
+                crate::presentation::OperatingPlan::estimate(session.world(), allocation)
+                    .unwrap()
+                    .expected_earnings
+            })
+            .unwrap();
+        session.apply(Command::Allocate(best)).unwrap();
+        session.apply(Command::Advance).unwrap();
+    }
+
+    #[test]
+    fn market_shock_schedule_is_global_and_replayable() {
+        let mut session = Session::market_shock().unwrap();
+        let mut control = World::with_calibration(
+            300_000,
+            73,
+            PowerRegion::Standard,
+            Calibration::SELECTED,
+        )
+        .unwrap();
+        control.buy(Hardware::Efficient, 1).unwrap();
+        session.apply(Command::Contract).unwrap();
+        for day in 1..=40 {
+            visible_forecast(&mut session);
+            control.advance().unwrap();
+            let quote = session.world().benchmark();
+            let normal = control.benchmark();
+            let active = (7..21).contains(&day);
+            assert_eq!(session.world().shock_active(), active);
+            assert_eq!(
+                quote.power_cents_per_kwh,
+                normal.power_cents_per_kwh + if active { 60 } else { 0 }
+            );
+            assert_eq!(
+                quote.mining_cents_per_unit,
+                if active {
+                    (normal.mining_cents_per_unit / 2).max(1)
+                } else {
+                    normal.mining_cents_per_unit
+                }
+            );
+            if day == 7 || day == 21 {
+                assert!(session.last().unwrap().news.iter().any(|item| {
+                    item.event == (crate::economy::shared::News::MarketShock { active })
+                }));
+            }
+            if day == 12 {
+                assert_eq!(Session::decode(&session.encode()).unwrap(), session);
+                assert_eq!(
+                    session.last().unwrap().settlements[0]
+                        .unwrap()
+                        .effective_power_cents_per_kwh,
+                    24
+                );
+            }
+            if session.outcome() != Outcome::Active {
+                break;
+            }
+        }
+        assert_eq!(session.outcome(), Outcome::Won);
+        assert_eq!(Session::decode(&session.encode()).unwrap(), session);
+    }
+
+    #[test]
+    fn consolidation_has_reachable_win_and_deadline_loss() {
+        let mut session = Session::consolidation().unwrap();
+        session.apply(Command::Acquire(2)).unwrap();
+        for _ in 0..180 {
+            visible_forecast(&mut session);
+            if session.outcome() != Outcome::Active {
+                break;
+            }
+        }
+        assert_eq!(session.outcome(), Outcome::Won);
+        assert_eq!(Session::decode(&session.encode()).unwrap(), session);
+        let mut failure = Session::consolidation().unwrap();
+        for _ in 0..180 {
+            visible_forecast(&mut failure);
+        }
+        assert_eq!(failure.outcome(), Outcome::Lost);
+        assert_eq!(Session::decode(&failure.encode()).unwrap(), failure);
+    }
+
+    #[test]
+    fn shock_without_capacity_fails_and_cash_exhaustion_is_terminal() {
+        let mut session = Session::market_shock().unwrap();
+        session.apply(Command::Sell(Hardware::Efficient, 1)).unwrap();
+        for _ in 0..40 {
+            session.apply(Command::Advance).unwrap();
+        }
+        assert_eq!(session.outcome(), Outcome::Lost);
+        let mut distressed = Session::market_shock().unwrap();
+        distressed.apply(Command::Borrow(150_000)).unwrap();
+        distressed.apply(Command::Buy(Hardware::Balanced, 1)).unwrap();
+        distressed.apply(Command::Retain(true)).unwrap();
+        distressed.apply(Command::Allocate(100)).unwrap();
+        // Consume cash with valid coin orders, then hold mining rewards.
+        let quote = distressed.world().benchmark().mining_cents_per_unit;
+        let count = (distressed.world().firms()[0].accounts().cash() / quote)
+            .min(distressed.world().exchange_coins());
+        distressed.apply(Command::BuyCoins(count)).unwrap();
+        for _ in 0..40 {
+            distressed.apply(Command::Advance).unwrap();
+            if distressed.outcome() != Outcome::Active {
+                break;
+            }
+        }
+        assert_eq!(distressed.outcome(), Outcome::Lost);
+        assert!(distressed.world().firms()[0].insolvent());
+        assert_eq!(
+            distressed.apply(Command::Advance),
+            Err(SaveError::ScenarioComplete)
+        );
+    }
 
     #[test]
     fn old_journals_replay_legacy_rules_and_new_games_use_calibration() {

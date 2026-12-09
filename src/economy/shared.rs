@@ -54,6 +54,7 @@ pub enum News {
     MiningCompetition { work: i64, coins: i64 },
     PowerPrice { previous: i64, current: i64 },
     CoinPrice { previous: i64, current: i64 },
+    MarketShock { active: bool },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -83,6 +84,7 @@ pub struct WorldReport {
 pub struct World {
     day: u64,
     calibration: Calibration,
+    scheduled_shock: bool,
     rng: u64,
     benchmark: Market,
     previous_mining_work: i64,
@@ -151,6 +153,7 @@ impl World {
         Ok(Self {
             day: 0,
             calibration,
+            scheduled_shock: false,
             rng,
             benchmark,
             previous_mining_work: 0,
@@ -160,6 +163,15 @@ impl World {
             acquisition_costs: [0; FIRM_COUNT],
             recent_news: Vec::new(),
         })
+    }
+
+    pub(crate) fn enable_market_shock(&mut self) {
+        self.scheduled_shock = true;
+    }
+
+    /// Quotes for settlements 8 through 21 are shocked.
+    pub fn shock_active(&self) -> bool {
+        self.scheduled_shock && (7..21).contains(&self.day)
     }
 
     pub fn coin_limit(&self) -> i64 {
@@ -449,6 +461,20 @@ impl World {
         updated.day = day;
         updated.previous_mining_work = report.mining_work;
         updated.benchmark = updated.calibration.quote(next_market(&mut updated.rng));
+        if updated.shock_active() {
+            updated.benchmark.power_cents_per_kwh += 60;
+            updated.benchmark.mining_cents_per_unit =
+                (updated.benchmark.mining_cents_per_unit / 2).max(1);
+            updated.benchmark.inference_demand = (updated.benchmark.inference_demand / 2).max(1);
+        }
+        if updated.shock_active() != self.shock_active() {
+            report.news.push(NewsItem {
+                day,
+                event: News::MarketShock {
+                    active: updated.shock_active(),
+                },
+            });
+        }
         for (index, expansion) in rival_expansion.iter().enumerate() {
             if let Some(hardware) = expansion {
                 report.news.push(NewsItem {
@@ -585,6 +611,7 @@ mod tests {
                         assert_eq!(previous, report.benchmark.mining_cents_per_unit);
                         assert_eq!(current, world.benchmark().mining_cents_per_unit);
                     }
+                    News::MarketShock { .. } => panic!("not a sandbox event"),
                     News::Acquisition { .. } => panic!("not a daily settlement event"),
                 }
             }

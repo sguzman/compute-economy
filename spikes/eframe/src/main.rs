@@ -235,9 +235,15 @@ impl Dashboard {
     }
 
     fn mission(&mut self, ui: &mut egui::Ui) {
-        self.section(ui, "CAMPAIGN / 01", "Build a profitable operation", "Bootstrap · 30 simulated days · low-cost electricity region");
+        let mode = self.session.mode();
+        let (tag, title, briefing) = match mode {
+            Mode::Sandbox | Mode::Bootstrap => ("CAMPAIGN / 01", "Build a profitable operation", "Bootstrap · 30 simulated days · low-cost electricity region"),
+            Mode::MarketShock => ("CAMPAIGN / 02", "Survive the market shock", "40 days · energy surge, weaker coin prices and AI demand on days 8–21"),
+            Mode::Consolidation => ("CAMPAIGN / 03", "Build a sustainable group", "180 days · acquire a competitor and recover the investment"),
+        };
+        self.section(ui, tag, title, briefing);
         let p = self.prefs.theme.palette();
-        if self.session.mode() == Mode::Bootstrap {
+        if let Some(deadline) = mode.deadline() {
             let capacity = self.session.world().firms()[0].capacity().unwrap();
             let outcome = self.session.outcome();
             let margin = self.session.operating_margin();
@@ -249,14 +255,26 @@ impl Dashboard {
                     Outcome::Lost => "MISSION FAILED",
                 }).monospace().color(color(p.accent)));
                 ui.heading(match outcome {
-                    Outcome::Active => format!("{} days remaining", 30_u64.saturating_sub(self.day)),
-                    Outcome::Won => "Your first profitable operation".into(),
+                    Outcome::Active => format!("{} days remaining", deadline.saturating_sub(self.day)),
+                    Outcome::Won => format!("{} completed", mode.label()),
                     Outcome::Lost => if self.session.world().firms()[0].insolvent() { "The company became insolvent".into() } else { "Deadline reached".into() },
                 });
-                ui.add(egui::ProgressBar::new((self.day as f32 / 30.0).clamp(0.0,1.0)).text(format!("Day {} / 30", self.day)));
+                ui.add(egui::ProgressBar::new((self.day as f32 / deadline as f32).clamp(0.0,1.0)).text(format!("Day {} / {deadline}", self.day)));
                 ui.separator();
-                ui.strong(format!("{} Install 60 compute units", if capacity >= 60 { "[DONE]" } else { "[OPEN]" }));
-                ui.add(egui::ProgressBar::new((capacity as f32 / 60.0).clamp(0.0,1.0)).text(format!("{capacity} / 60")));
+                if mode != Mode::Consolidation {
+                    ui.strong(format!("{} Maintain 60 compute units", if capacity >= 60 { "[DONE]" } else { "[OPEN]" }));
+                    ui.add(egui::ProgressBar::new((capacity as f32 / 60.0).clamp(0.0,1.0)).text(format!("{capacity} / 60")));
+                }
+                let cash = self.session.world().firms()[0].accounts().cash();
+                if mode == Mode::MarketShock {
+                    ui.label(format!("{} · Recovery checkpoint day 30 · Cash {} / $500", if self.session.world().shock_active() { "SHOCK ACTIVE" } else if self.day < 7 { "SHOCK AHEAD" } else { "SHOCK ENDED" }, money(cash.into())));
+                    ui.small("Days 8–21: benchmark power +$0.60/kWh, coin price and AI demand halved. A fixed contract protects the tariff, not revenue.");
+                }
+                if mode == Mode::Consolidation {
+                    ui.label(format!("Owned rivals: {} / 1 · Group equity {} / $18,000", self.session.owned_companies(), money(self.session.world().group_net_assets())));
+                    ui.label(format!("Cash {} / $1,000 · Earliest completion day 30", money(cash.into())));
+                    ui.small("Acquire a rival in Companies. Subsidiary dividends are not a substitute for sustainable parent operating earnings.");
+                }
                 ui.strong(format!("{} Positive trailing seven-day operating earnings", if self.session.margin_days() == 7 && margin > 0 { "[DONE]" } else { "[OPEN]" }));
                 ui.label(format!("{} / 7 settled days · {}", self.session.margin_days(), money(margin)));
                 ui.small("Includes depreciation, energy, agents and interest. Coin trades and dividends do not count.");
@@ -268,7 +286,7 @@ impl Dashboard {
                 }
             });
         } else {
-            ui.label("Sandbox is active. Start Bootstrap to play the guided challenge.");
+            ui.label("Sandbox is active. Choose a guided scenario below.");
         }
         ui.separator();
         ui.heading("Field guide");
@@ -286,7 +304,7 @@ impl Dashboard {
         ui.separator();
         ui.heading("New session");
         ui.label(format!("Active rules: {}. New games use the calibrated economy.", self.session.ruleset().label()));
-        ui.label("Bootstrap: $10,000, empty facility, 30-day objective. Sandbox: $10,000, initial equipment, no deadline.");
+        ui.label("Bootstrap: $10,000, empty facility, 30 days. Market Shock: $3,000, 60 compute, 40 days. Consolidation: $18,000, 60 compute, 180 days. Sandbox: no deadline.");
         let confirm = ui.checkbox(&mut self.confirm_restart, "Replace current session (unsaved progress discarded)");
         self.trace_control(ui, &confirm, "confirm-restart");
         if confirm.changed() && self.confirm_restart { self.set_speed(Speed::Paused); }
@@ -298,6 +316,19 @@ impl Dashboard {
                 self.reset_session_view();
                 self.page = Page::Overview;
                 if self.qa_trace { eprintln!("qa-bootstrap-start: {}", self.day); }
+            }
+            for (label, trace, constructor) in [
+                ("Start Market Shock", "start-shock", Session::market_shock as fn() -> _),
+                ("Start Consolidation", "start-consolidation", Session::consolidation as fn() -> _),
+            ] {
+                let button = ui.add_enabled(self.confirm_restart, egui::Button::new(label));
+                self.trace_control(ui, &button, trace);
+                if button.clicked() {
+                    self.session = constructor().unwrap();
+                    self.reset_session_view();
+                    self.page = Page::Overview;
+                    if self.qa_trace { eprintln!("qa-scenario-start: {:?} {}", self.session.mode(), self.day); }
+                }
             }
             if ui.add_enabled(self.confirm_restart, egui::Button::new("Start Sandbox")).clicked() {
                 self.session = Session::new(1_000_000, 42, PowerRegion::Standard).unwrap();
@@ -618,6 +649,7 @@ impl Dashboard {
                 News::MiningCompetition { work, coins } => (3, "MINING", format!("{coins} coins issued from {work} work units"), "More competing work dilutes the limited coin reward."),
                 News::PowerPrice { previous, current } => (2, "ENERGY", format!("Power benchmark: {} to {} / kWh", money(previous.into()), money(current.into())), "Regional tariffs and fixed contracts determine your actual rate."),
                 News::CoinPrice { previous, current } => (2, "COIN", format!("Coin quote: {} to {}", money(previous.into()), money(current.into())), "Current quote affects mining revenue and exchange orders."),
+                News::MarketShock { active } => (2, "MARKET SHOCK", if active { "Energy and demand shock begins".into() } else { "Market shock ends".into() }, if active { "Next settlement uses elevated spot power, half coin price and half AI demand." } else { "Normal seeded market quotes resume next settlement." }),
             };
             if self.news_filter != 0 && self.news_filter != category { continue; }
             visible += 1;
@@ -842,10 +874,11 @@ impl Dashboard {
                     }
                 });
             });
-        if self.session.mode() == Mode::Bootstrap {
+        if let Some(deadline) = self.session.mode().deadline() {
             ui.horizontal_wrapped(|ui| {
-                ui.strong(format!("BOOTSTRAP · Day {}/30", self.day));
-                ui.label(format!("{} / 60 compute · 7-day earnings {}", view.capacity, money(self.session.operating_margin())));
+                ui.strong(format!("{} · Day {}/{deadline}", self.session.mode().label(), self.day));
+                ui.label(format!("7-day earnings {}", money(self.session.operating_margin())));
+                if self.session.world().shock_active() { ui.strong("MARKET SHOCK ACTIVE"); }
                 if ui.button("Mission briefing").clicked() { self.page = Page::Mission; }
             });
         }
