@@ -25,3 +25,5 @@ For this second review, focus on whether HQ-centered play is engaging: start Boo
 
 ## Second owner evidence — 2026-12-09
 Owner's local screenshots show redesigned HQ on day 0 and Operations on day 4 in Sandbox, with one additional Entry unit. Owner describes the change as a substantial real improvement, much better organized, but still sees generic egui forms and interactive widgets. Local redesigned candidate observed working; full owner mission/save-load path not reported. Positive feedback is recorded; explicit gameplay foundation acceptance not yet stated. Production visual acceptance remains outstanding.
+
+Owner subsequently authorized Continue after the stated proposal to proceed to C05. C04 gameplay foundation accepted on 2026-12-09. This is not production visual approval; generic widgets remain explicitly rejected.

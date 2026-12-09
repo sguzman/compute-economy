@@ -1,0 +1,18 @@
+# C05 economic balancing methodology
+
+## Purpose
+C03's five bundled strategies all lost book equity over 365 days, but their inputs differed. The native Bootstrap victory on day 7 shows short-run viability, not long-run commercial viability. Avoid tuning by intuition or survival alone.
+
+## B01 — Controlled operating baseline
+Full factorial design, 144 configurations, 16 shared market seeds (0–15), 180 settled days or insolvency. All start with $20,000 and 60 installed compute: six Entry, two Balanced, or one Efficient. These have different cost and power requirements by design. Factors: three founding regions; three hardware tiers; four allocations (100% mining, 100% inference, 50/50, best of three visible expected operating earnings); zero or ten agent slots; spot or continuous 30-day fixed contract. No parent debt, acquisitions, trades, or further purchases. Autonomous rivals remain unchanged and respond endogenously, so matched effects include competitive responses. All values use integer cents and exact sum aggregates; report survival, positive net-equity change, positive settlement days, min/max profits, component revenues/costs, fulfilled vs requested AI work and coin issuance vs mining work. Every settled day reconciles profit with parent and group equity and checks all firm ledgers.
+
+This is 2,304 trials, up to 414,720 days, not a measured result until CI runs. Use matched comparisons with all other factor settings and seeds held constant. A positive result may be driven by a specific combination; do not generalize a mean across all strategies to a recommendation. No tuning in B01.
+
+## Remaining experiments
+B02: isolate dominant losses and candidate tuning (unit revenue, demand/issuance, power, depreciation) using controlled changes, not blanket profitability grants. Compare current rules versus candidates on training seeds, then separate holdout seeds and 365-day horizon. Preserve capacity constraints, opportunity costs, and meaningful bad choices. Seek multiple viable policies with competitive tradeoffs; quantify downside and avoid universal profit. Define numeric targets after observing B01.
+
+B03: scale, borrowing, holding coins, acquiring subsidiaries, and risk/price exposure; compare marginal expansion versus cash reserves. Verify that the economy remains finite and ledger/coin conservation holds. Re-run C03 baseline for regression and version/migrate save rules when required.
+
+B04: implement and verify Market Shock and Consolidation scenarios with explicit exogenous events and objective/failure conditions; tune all three guided scenarios and sandbox. Onboarding and settings must be consistent with the final rules, including current forecasts. Verify saves across scenarios, native victory/failure and repeatable multi-seed evidence.
+
+C05 does not replace C06 production visual acceptance. Owner accepted C04 gameplay foundation, not generic styling.
