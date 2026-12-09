@@ -3,6 +3,8 @@ use compute_economy::economy::shared::News;
 use compute_economy::session::{Command, Mode, Outcome, Session};
 use compute_economy::presentation::{Density, OperatingPlan, Overview, Preferences, Theme, money};
 use eframe::egui;
+mod controls;
+use controls::Control;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Page {
@@ -237,111 +239,159 @@ impl Dashboard {
     fn mission(&mut self, ui: &mut egui::Ui) {
         let mode = self.session.mode();
         let (tag, title, briefing) = match mode {
-            Mode::Sandbox | Mode::Bootstrap => ("CAMPAIGN / 01", "Build a profitable operation", "Bootstrap · 30 simulated days · low-cost electricity region"),
-            Mode::MarketShock => ("CAMPAIGN / 02", "Survive the market shock", "40 days · energy surge, weaker coin prices and AI demand on days 8–21"),
+            Mode::Sandbox => ("CAMPAIGN / OPEN PLAY", "Choose your next operation", "A shared economy, four different starting conditions."),
+            Mode::Bootstrap => ("CAMPAIGN / 01", "Build a profitable operation", "Bootstrap · 30 simulated days · low-cost electricity"),
+            Mode::MarketShock => ("CAMPAIGN / 02", "Survive the market shock", "40 days · energy surge, weaker coin prices and AI demand"),
             Mode::Consolidation => ("CAMPAIGN / 03", "Build a sustainable group", "180 days · acquire a competitor and recover the investment"),
         };
+        ui.set_max_width(1200.0);
         self.section(ui, tag, title, briefing);
-        let p = self.prefs.theme.palette();
-        if let Some(deadline) = mode.deadline() {
-            let capacity = self.session.world().firms()[0].capacity().unwrap();
-            let outcome = self.session.outcome();
-            let margin = self.session.operating_margin();
-            egui::Frame::new().fill(color(p.panel)).inner_margin(egui::Margin::same(14)).show(ui, |ui| {
-                ui.set_min_width(ui.available_width());
-                ui.label(egui::RichText::new(match outcome {
-                    Outcome::Active => "OPERATION IN PROGRESS",
-                    Outcome::Won => "OBJECTIVES ACHIEVED",
-                    Outcome::Lost => "MISSION FAILED",
-                }).monospace().color(color(p.accent)));
-                ui.heading(match outcome {
-                    Outcome::Active => format!("{} days remaining", deadline.saturating_sub(self.day)),
-                    Outcome::Won => format!("{} completed", mode.label()),
-                    Outcome::Lost => if self.session.world().firms()[0].insolvent() { "The company became insolvent".into() } else { "Deadline reached".into() },
-                });
-                ui.add(egui::ProgressBar::new((self.day as f32 / deadline as f32).clamp(0.0,1.0)).text(format!("Day {} / {deadline}", self.day)));
-                ui.separator();
-                if mode != Mode::Consolidation {
-                    ui.strong(format!("{} Maintain 60 compute units", if capacity >= 60 { "[DONE]" } else { "[OPEN]" }));
-                    ui.add(egui::ProgressBar::new((capacity as f32 / 60.0).clamp(0.0,1.0)).text(format!("{capacity} / 60")));
-                }
-                let cash = self.session.world().firms()[0].accounts().cash();
-                if mode == Mode::MarketShock {
-                    ui.label(format!("{} · Recovery checkpoint day 30 · Cash {} / $500", if self.session.world().shock_active() { "SHOCK ACTIVE" } else if self.day < 7 { "SHOCK AHEAD" } else { "SHOCK ENDED" }, money(cash.into())));
-                    ui.small("Days 8–21: benchmark power +$0.60/kWh, coin price and AI demand halved. A fixed contract protects the tariff, not revenue.");
-                }
-                if mode == Mode::Consolidation {
-                    ui.label(format!("Owned rivals: {} / 1 · Group equity {} / $18,000", self.session.owned_companies(), money(self.session.world().group_net_assets())));
-                    ui.label(format!("Cash {} / $1,000 · Earliest completion day 30", money(cash.into())));
-                    ui.small("Acquire a rival in Companies. Subsidiary dividends are not a substitute for sustainable parent operating earnings.");
-                }
-                ui.strong(format!("{} Positive trailing seven-day operating earnings", if self.session.margin_days() == 7 && margin > 0 { "[DONE]" } else { "[OPEN]" }));
-                ui.label(format!("{} / 7 settled days · {}", self.session.margin_days(), money(margin)));
-                ui.small("Includes depreciation, energy, agents and interest. Coin trades and dividends do not count.");
-                if outcome == Outcome::Active {
-                    if ui.button("Return to headquarters").clicked() { self.page = Page::Overview; }
-                } else {
-                    ui.label(format!("Final group equity: {}", money(self.session.world().group_net_assets())));
-                    ui.small("This run is complete. Save the result or start a new session below.");
-                }
+        if ui.available_width() >= 920.0 {
+            ui.columns(2, |cols| {
+                self.mission_status(&mut cols[0]);
+                self.scenario_launcher(&mut cols[1]);
             });
         } else {
-            ui.label("Sandbox is active. Choose a guided scenario below.");
+            self.mission_status(ui);
+            ui.add_space(8.0);
+            self.scenario_launcher(ui);
         }
-        ui.separator();
-        ui.heading("Field guide");
-        for (number, title, detail) in [
-            ("01", "Install capacity", "Efficient equipment provides more compute per watt; compare the price and reserve cash for bills."),
-            ("02", "Select a workload", "Use HQ to allocate compute between mining and AI. Both markets are shared with rivals, so not all requested work is fulfilled."),
-            ("03", "Observe and adapt", "Step a day or run the clock. Review operating earnings, compare quotes and pause before committing capital."),
-        ] {
+    }
+
+    fn mission_status(&mut self, ui: &mut egui::Ui) {
+        let mode = self.session.mode();
+        let p = self.prefs.theme.palette();
+        let world = self.session.world();
+        let firm = &world.firms()[0];
+        let capacity = firm.capacity().unwrap();
+        let cash = firm.accounts().cash();
+        let equity = world.group_net_assets();
+        let owned = self.session.owned_companies();
+        let margin = self.session.operating_margin();
+        let outcome = self.session.outcome();
+        let status = match outcome {
+            Outcome::Won => "OBJECTIVES ACHIEVED",
+            Outcome::Lost => "MISSION FAILED",
+            Outcome::Active => "OPERATION IN PROGRESS",
+        };
+        let signal = match (self.prefs.theme, outcome) {
+            (Theme::Dark, Outcome::Won) => 0x82d9b1,
+            (Theme::Light, Outcome::Won) => 0x176b49,
+            (Theme::Dark, Outcome::Lost) => 0xffa49b,
+            (Theme::Light, Outcome::Lost) => 0xa83226,
+            _ => p.accent,
+        };
+        egui::Frame::new().fill(color(p.panel)).stroke(egui::Stroke::new(1.0, color(p.border))).inner_margin(egui::Margin::same(16)).show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            ui.label(egui::RichText::new(if mode == Mode::Sandbox { "FREE OPERATION" } else { status }).monospace().color(color(signal)));
+            ui.label(egui::RichText::new(match outcome {
+                Outcome::Won => format!("{} completed", mode.label()),
+                Outcome::Lost if firm.insolvent() => "Company insolvent".into(),
+                Outcome::Lost => "Deadline reached".into(),
+                Outcome::Active => mode.deadline().map_or_else(|| "Sandbox".into(), |deadline| format!("{} days remaining", deadline.saturating_sub(self.day))),
+            }).size(28.0).strong());
+            if let Some(deadline) = mode.deadline() {
+                controls::meter(ui, self.day as f32 / deadline as f32, format!("ELAPSED  {:03} / {deadline:03} DAYS", self.day));
+            }
+            ui.add_space(6.0);
             ui.horizontal_wrapped(|ui| {
-                ui.label(egui::RichText::new(number).monospace().color(color(p.accent)));
-                ui.strong(title);
-                ui.label(detail);
+                ui.label(egui::RichText::new("GROUP EQUITY").monospace().small().color(color(p.secondary)));
+                ui.label(egui::RichText::new(money(equity)).size(23.0).strong());
+            });
+            ui.label(format!("Cash reserve  {}", money(cash.into())));
+            ui.separator();
+            if mode == Mode::Bootstrap || mode == Mode::MarketShock {
+                ui.strong(if capacity >= 60 { "01  /  CAPACITY SECURED" } else { "01  /  INSTALL CAPACITY" });
+                controls::meter(ui, capacity as f32 / 60.0, format!("{capacity} / 60 compute"));
+            }
+            if mode == Mode::MarketShock {
+                ui.strong("02  /  CRISIS TIMELINE");
+                ui.label(if world.shock_active() { "SHOCK ACTIVE" } else if self.day < 7 { "PREPARE · shock ahead" } else { "RECOVERY · shock ended" });
+                controls::meter(ui, self.day as f32 / 30.0, format!("Recovery checkpoint: day {} / 30", self.day));
+                ui.label(format!("Cash reserve: {} / $500", money(cash.into())));
+                ui.small("Settlements 8–21: spot power +$0.60/kWh; coin price and AI demand halved. Fixed power protects the tariff, not revenue.");
+            }
+            if mode == Mode::Consolidation {
+                ui.strong("01  /  ACQUIRE & RECOVER");
+                ui.label(format!("Owned rivals: {owned} / 1"));
+                controls::meter(ui, equity as f32 / 1_800_000.0, format!("Group equity {} / $18,000", money(equity)));
+                ui.label(format!("Cash {} / $1,000 · Earliest completion day 30", money(cash.into())));
+                ui.small("Acquire a rival in Companies. Subsidiary dividends alone do not establish sustainable parent earnings.");
+            }
+            if mode != Mode::Sandbox {
+                ui.add_space(6.0);
+                ui.strong(if self.session.margin_days() == 7 && margin > 0 { "OPERATING EARNINGS  /  POSITIVE" } else { "OPERATING EARNINGS  /  OPEN" });
+                ui.label(egui::RichText::new(money(margin)).size(22.0).strong());
+                ui.small(format!("{} / 7 settled days · after energy, agents, interest and depreciation; excludes dividends and coin trades.", self.session.margin_days()));
+            }
+            if outcome == Outcome::Active {
+                if controls::button(ui, "Return to headquarters").clicked() { self.page = Page::Overview; }
+            } else {
+                ui.small("Run complete. Save the result or begin a new operation.");
+            }
+        });
+        ui.add_space(8.0);
+        ui.heading("Field guide");
+        let hints: &[(&str, &str)] = match mode {
+            Mode::MarketShock => &[("Hedge the tariff", "Review the fixed power offer before day 7."), ("Protect liquidity", "Avoid tying up the remaining cash in coins or equipment."), ("Recover", "Review the current earnings estimates after the shock ends.")],
+            Mode::Consolidation => &[("Evaluate targets", "Review indicative purchase prices and post-deal cash in Companies."), ("Preserve reserves", "The subsidiary remains independently operated."), ("Recover group equity", "Watch consolidated book equity, not dividends alone.")],
+            _ => &[("Install capacity", "Compare compute, price and watts before spending."), ("Allocate workloads", "Mining and AI customers are shared with rivals."), ("Observe and adapt", "Compare current earnings estimates and step the clock.")],
+        };
+        for (i, (title, detail)) in hints.iter().enumerate() {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(egui::RichText::new(format!("{:02}", i + 1)).monospace().color(color(p.accent)));
+                ui.strong(*title);
+                ui.label(*detail);
             });
         }
-        ui.separator();
-        ui.heading("New session");
-        ui.label(format!("Active rules: {}. New games use the calibrated economy.", self.session.ruleset().label()));
-        ui.label("Bootstrap: $10,000, empty facility, 30 days. Market Shock: $3,000, 60 compute, 40 days. Consolidation: $18,000, 60 compute, 180 days. Sandbox: no deadline.");
+    }
+
+    fn scenario_launcher(&mut self, ui: &mut egui::Ui) {
+        let p = self.prefs.theme.palette();
+        ui.heading("Start an operation");
+        ui.small(format!("Active rules: {}. New games use the calibrated economy.", self.session.ruleset().label()));
         let confirm = ui.checkbox(&mut self.confirm_restart, "Replace current session (unsaved progress discarded)");
         self.trace_control(ui, &confirm, "confirm-restart");
         if confirm.changed() && self.confirm_restart { self.set_speed(Speed::Paused); }
-        ui.horizontal_wrapped(|ui| {
-            let start = ui.add_enabled(self.confirm_restart, egui::Button::new("Start Bootstrap"));
-            self.trace_control(ui, &start, "start-bootstrap");
-            if start.clicked() {
-                self.session = Session::bootstrap().unwrap();
-                self.reset_session_view();
-                self.page = Page::Overview;
-                if self.qa_trace { eprintln!("qa-bootstrap-start: {}", self.day); }
-            }
-            for (label, trace, mode) in [
-                ("Start Market Shock", "start-shock", Mode::MarketShock),
-                ("Start Consolidation", "start-consolidation", Mode::Consolidation),
-            ] {
-                let button = ui.add_enabled(self.confirm_restart, egui::Button::new(label));
+        let mut selected = None;
+        for (mode, index, title, terms, detail, trace, label) in [
+            (Mode::Bootstrap, "01", "Bootstrap", "$10,000 · 30 days · empty facility", "Build your first profitable compute operation.", "start-bootstrap", "Start Bootstrap"),
+            (Mode::MarketShock, "02", "Market Shock", "$3,000 · 40 days · 60 compute", "Survive an energy and revenue crisis.", "start-shock", "Start Market Shock"),
+            (Mode::Consolidation, "03", "Consolidation", "$18,000 · 180 days · 60 compute", "Acquire a competitor and restore group equity.", "start-consolidation", "Start Consolidation"),
+            (Mode::Sandbox, "∞", "Sandbox", "$10,000 · no deadline · 60 compute", "Explore the economy without mandatory objectives.", "start-sandbox", "Start Sandbox"),
+        ] {
+            egui::Frame::new().fill(color(p.panel)).stroke(egui::Stroke::new(1.0, color(p.border))).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
+                ui.set_min_width(ui.available_width());
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(egui::RichText::new(index).monospace().size(18.0).color(color(p.accent)));
+                    ui.label(egui::RichText::new(title).size(19.0).strong());
+                });
+                ui.label(egui::RichText::new(terms).monospace().small().color(color(p.secondary)));
+                ui.label(detail);
+                let button = ui.add_enabled(self.confirm_restart, Control::new(label));
                 self.trace_control(ui, &button, trace);
-                if button.clicked() {
-                    self.session = match mode {
-                        Mode::MarketShock => Session::market_shock(),
-                        Mode::Consolidation => Session::consolidation(),
-                        _ => unreachable!("only new guided modes in this selector"),
-                    }.unwrap();
-                    self.reset_session_view();
-                    self.page = Page::Overview;
-                    if self.qa_trace { eprintln!("qa-scenario-start: {:?} {}", self.session.mode(), self.day); }
+                if button.clicked() { selected = Some(mode); }
+            });
+        }
+        if let Some(mode) = selected {
+            self.session = match mode {
+                Mode::Bootstrap => Session::bootstrap().unwrap(),
+                Mode::MarketShock => Session::market_shock().unwrap(),
+                Mode::Consolidation => Session::consolidation().unwrap(),
+                Mode::Sandbox => {
+                    let mut session = Session::new(1_000_000, 42, PowerRegion::Standard).unwrap();
+                    session.apply(Command::Allocate(50)).unwrap();
+                    session.apply(Command::Buy(Hardware::Balanced, 2)).unwrap();
+                    session
                 }
+            };
+            self.reset_session_view();
+            self.page = Page::Overview;
+            if self.qa_trace {
+                if mode == Mode::Bootstrap { eprintln!("qa-bootstrap-start: {}", self.day); }
+                else { eprintln!("qa-scenario-start: {:?} {}", mode, self.day); }
             }
-            if ui.add_enabled(self.confirm_restart, egui::Button::new("Start Sandbox")).clicked() {
-                self.session = Session::new(1_000_000, 42, PowerRegion::Standard).unwrap();
-                self.session.apply(Command::Allocate(50)).unwrap();
-                self.session.apply(Command::Buy(Hardware::Balanced, 2)).unwrap();
-                self.reset_session_view();
-                self.page = Page::Overview;
-            }
-        });
+        }
     }
 
     fn reset_session_view(&mut self) {
@@ -376,7 +426,7 @@ impl Dashboard {
         ui.columns(2, |cols| {
             cols[0].heading("Grid connection");
             cols[0].label(format!("{:?} · {} / {} W installed", self.session.world().firms()[0].region(), watts, grid));
-            cols[0].add(egui::ProgressBar::new(watts as f32 / grid as f32).show_percentage());
+            controls::meter(&mut cols[0], watts as f32 / grid as f32, format!("Grid utilization {:.0}%", 100.0 * watts as f32 / grid as f32));
             cols[0].label(format!("Current tariff {} / kWh", money(effective.into())));
             cols[0].label(format!("Spot {} · Fixed {} / kWh", money(spot.into()), money(i128::from(fixed))));
             if let Some(c) = contract {
@@ -384,7 +434,7 @@ impl Dashboard {
             } else {
                 cols[0].small("Lock the price, not the electricity usage. A falling spot price can make the contract expensive.");
             }
-            let sign = cols[0].add_enabled(enabled && contract.is_none(), egui::Button::new("Sign 30-day fixed tariff"));
+            let sign = cols[0].add_enabled(enabled && contract.is_none(), Control::new("Sign 30-day fixed tariff"));
             self.trace_control(&cols[0], &sign, "power-contract");
             if sign.clicked() {
                 self.notice = match self.session.apply(Command::Contract) {
@@ -405,7 +455,7 @@ impl Dashboard {
             }
             cols[1].horizontal_wrapped(|ui| {
                 for count in [0, 5, 10, 20] {
-                    let button = ui.add_enabled(enabled, egui::Button::new(format!("{count} slots")).selected(slots == count));
+                    let button = ui.add_enabled(enabled, Control::new(format!("{count} slots")).selected(slots == count));
                     self.trace_control(ui, &button, &format!("agents-{count}"));
                     if button.clicked() {
                         match self.session.apply(Command::Agents(count)) {
@@ -435,7 +485,7 @@ impl Dashboard {
                     ui.strong(format!("{tier:?} × {}", inventory.count));
                     ui.label(format!("{} compute each · {} W", tier.capacity(), tier.watts()));
                     ui.label(format!("Book {} · Total resale {}", money(inventory.book_cents.into()), money(inventory.resale_cents.into())));
-                    if ui.add_enabled(enabled && inventory.count > 0, egui::Button::new("Sell oldest")).clicked() {
+                    if ui.add_enabled(enabled && inventory.count > 0, Control::new("Sell oldest")).clicked() {
                         let before = self.session.world().firms()[0].accounts().cash();
                         self.notice = match self.session.apply(Command::Sell(tier, 1)) {
                             Ok(()) => format!("Sold {tier:?} for {}", money(i128::from(self.session.world().firms()[0].accounts().cash() - before))),
@@ -446,7 +496,7 @@ impl Dashboard {
                 ui.small(format!("Oldest unit: {} days · resale below book value", inventory.oldest_days));
             });
         }
-        if ui.button("Return to headquarters / install equipment").clicked() { self.page = Page::Overview; }
+        if controls::button(ui, "Return to headquarters / install equipment").clicked() { self.page = Page::Overview; }
     }
 
     fn quote_chart(&self, ui: &mut egui::Ui, label: &str, extract: impl Fn(compute_economy::economy::Market) -> i64) {
@@ -516,7 +566,7 @@ impl Dashboard {
                     ("Buy", Command::BuyCoins(n), n <= supply && value <= i128::from(cash)),
                     ("Sell", Command::SellCoins(n), n <= coins),
                 ] {
-                    let order = ui.add_enabled(enabled && valid, egui::Button::new(label));
+                    let order = ui.add_enabled(enabled && valid, Control::new(label));
                     self.trace_control(ui, &order, &format!("coin-{label}"));
                     if order.clicked() {
                         self.notice = match self.session.apply(command) {
@@ -556,12 +606,12 @@ impl Dashboard {
             self.cash_chart(&mut cols[0]);
             cols[1].heading("Credit facility");
             cols[1].label(format!("Principal {} / {}", money(a.debt().into()), money(limit.into())));
-            cols[1].add(egui::ProgressBar::new((a.debt() as f32 / limit.max(1) as f32).clamp(0.0,1.0)).show_percentage());
+            controls::meter(&mut cols[1], a.debt() as f32 / limit.max(1) as f32, format!("Credit utilization {:.0}%", 100.0 * a.debt() as f32 / limit.max(1) as f32));
             cols[1].label(format!("Undrawn credit {}", money(available.into())));
             cols[1].label(format!("Current daily interest {}", money(i128::from((a.debt() + 1999) / 2000))));
             cols[1].add(egui::DragValue::new(&mut self.loan_dollars).range(1..=25_000).prefix("$").suffix(" order"));
             let amount = self.loan_dollars * 100;
-            let borrow = cols[1].add_enabled(enabled && available >= amount, egui::Button::new(format!("Borrow {}", money(amount.into()))));
+            let borrow = cols[1].add_enabled(enabled && available >= amount, Control::new(format!("Borrow {}", money(amount.into()))));
             self.trace_control(&cols[1], &borrow, "borrow");
             if borrow.clicked() {
                 self.notice = match self.session.apply(Command::Borrow(amount)) {
@@ -571,7 +621,7 @@ impl Dashboard {
                 if self.qa_trace { eprintln!("qa-debt: {}", self.session.world().firms()[0].accounts().debt()); }
             }
             let payment = a.debt().min(a.cash()).min(amount);
-            let repay = cols[1].add_enabled(enabled && payment > 0, egui::Button::new(format!("Repay {}", money(payment.into()))));
+            let repay = cols[1].add_enabled(enabled && payment > 0, Control::new(format!("Repay {}", money(payment.into()))));
             self.trace_control(&cols[1], &repay, "repay");
             if repay.clicked() {
                 self.notice = match self.session.apply(Command::Repay(payment)) {
@@ -613,7 +663,7 @@ impl Dashboard {
                             ui.label(format!("Post-purchase parent cash {}", money(i128::from(cash) - i128::from(price))));
                             ui.small("Subsidiary keeps its own assets and obligations. Half of positive daily cash surplus may be distributed, subject to reserve.");
                             ui.horizontal_wrapped(|ui| {
-                                let confirm = ui.add_enabled(enabled, egui::Button::new("Confirm acquisition"));
+                                let confirm = ui.add_enabled(enabled, Control::new("Confirm acquisition"));
                                 self.trace_control(ui, &confirm, &format!("confirm-acquire-{index}"));
                                 if confirm.clicked() {
                                     self.notice = match self.session.apply(Command::Acquire(index)) {
@@ -625,10 +675,10 @@ impl Dashboard {
                                     };
                                     self.acquisition_target = None;
                                 }
-                                if ui.button("Cancel").clicked() { self.acquisition_target = None; }
+                                if controls::button(ui, "Cancel").clicked() { self.acquisition_target = None; }
                             });
                         } else {
-                            let review = ui.add_enabled(enabled, egui::Button::new("Review acquisition"));
+                            let review = ui.add_enabled(enabled, Control::new("Review acquisition"));
                             self.trace_control(ui, &review, &format!("review-acquire-{index}"));
                             if review.clicked() {
                                 self.set_speed(Speed::Paused);
@@ -649,7 +699,7 @@ impl Dashboard {
         let p = self.prefs.theme.palette();
         ui.horizontal_wrapped(|ui| {
             for (index, label) in ["All", "Companies", "Prices", "Competition"].into_iter().enumerate() {
-                ui.selectable_value(&mut self.news_filter, index as u8, label);
+                controls::select(ui, &mut self.news_filter, index as u8, label);
             }
         });
         let mut visible = 0;
@@ -770,7 +820,7 @@ impl Dashboard {
                 let fits = firm.installed_watts().unwrap_or(i64::MAX).saturating_add(tier.watts()) <= firm.region().grid_limit_watts();
                 let price = firm.purchase_price(tier);
                 let affordable = firm.accounts().cash() >= price;
-                let purchase = ui.add_enabled(enabled && fits && affordable, egui::Button::new(format!("Install {}", money(price.into()))));
+                let purchase = ui.add_enabled(enabled && fits && affordable, Control::new(format!("Install {}", money(price.into()))));
                 if tier == Hardware::Efficient { self.trace_control(ui, &purchase, "purchase-efficient"); }
                 if purchase.clicked() {
                     let old = firm.capacity().unwrap_or(0);
@@ -822,7 +872,7 @@ impl Dashboard {
                         ui.strong(format!("{} compute", view.capacity));
                         ui.label(format!("{} / {} W", self.session.world().firms()[0].installed_watts().unwrap(), self.session.world().firms()[0].region().grid_limit_watts()));
                     });
-                    cols[0].add(egui::ProgressBar::new((view.capacity as f32 / next as f32).clamp(0.0, 1.0)).text(if view.capacity >= 120 { "Expanded facility".into() } else { format!("Next facility stage: {next} compute") }));
+                    controls::meter(&mut cols[0], view.capacity as f32 / next as f32, if view.capacity >= 120 { "Expanded facility".into() } else { format!("Next facility stage: {next} compute") });
                     cols[1].label(egui::RichText::new("OPERATING PLAN").monospace().small().color(color(p.accent)));
                     cols[1].horizontal_wrapped(|ui| {
                         ui.label(egui::RichText::new(money(view.cash.into())).size(24.0).strong());
@@ -846,7 +896,7 @@ impl Dashboard {
                         for (label, value) in [("AI", 0), ("Split", 50), ("Mine", 100)] {
                             let preview = OperatingPlan::estimate(self.session.world(), value).ok();
                             let caption = preview.map_or(label.to_owned(), |p| format!("{label}: {}", money(p.expected_earnings)));
-                            let response = ui.add_enabled(enabled, egui::Button::new(caption).selected(self.allocation == value));
+                            let response = ui.add_enabled(enabled, Control::new(caption).selected(self.allocation == value));
                             self.trace_control(ui, &response, &format!("allocate-{value}"));
                             if self.qa_trace && enabled {
                                 if let Some(plan) = preview { eprintln!("qa-plan: {value} {}", plan.expected_earnings); }
@@ -894,7 +944,7 @@ impl Dashboard {
                 ui.strong(format!("{} · Day {}/{deadline}", self.session.mode().label(), self.day));
                 ui.label(format!("7-day earnings {}", money(self.session.operating_margin())));
                 if self.session.world().shock_active() { ui.strong("MARKET SHOCK ACTIVE"); }
-                if ui.button("Mission briefing").clicked() { self.page = Page::Mission; }
+                if controls::button(ui, "Mission briefing").clicked() { self.page = Page::Mission; }
             });
         }
         if !three_columns {
@@ -937,7 +987,7 @@ impl eframe::App for Dashboard {
                 ui.separator();
                 ui.label(format!("DAY {:03} · {:?}", self.day, self.session.mode()));
                 if self.session.outcome() != Outcome::Active { ui.strong(format!("Mission: {:?}", self.session.outcome())); }
-                let advance = ui.add_enabled(self.can_advance(), egui::Button::new("Step day"));
+                let advance = ui.add_enabled(self.can_advance(), Control::new("Step day"));
                 self.trace_control(ui, &advance, "advance");
                 if advance.clicked() {
                     advance.request_focus();
@@ -950,7 +1000,7 @@ impl eframe::App for Dashboard {
                     (Speed::Fast, "2×", "clock-fast"),
                     (Speed::Rapid, "4×", "clock-rapid"),
                 ] {
-                    let response = ui.add_enabled(self.can_advance(), egui::Button::new(label).selected(self.speed == speed));
+                    let response = ui.add_enabled(self.can_advance(), Control::new(label).selected(self.speed == speed));
                     self.trace_control(ui, &response, trace);
                     if response.clicked() {
                         self.set_speed(speed);
@@ -959,7 +1009,7 @@ impl eframe::App for Dashboard {
                     }
                 }
                 ui.separator();
-                let save = ui.button("Save");
+                let save = controls::button(ui, "Save");
                 self.trace_control(ui, &save, "save");
                 if save.clicked() {
                     self.notice = match self.save_session() {
@@ -970,7 +1020,7 @@ impl eframe::App for Dashboard {
                         Err(err) => format!("Save failed: {err}"),
                     };
                 }
-                let load = ui.add_enabled(self.save_path.is_file(), egui::Button::new("Load"));
+                let load = ui.add_enabled(self.save_path.is_file(), Control::new("Load"));
                 self.trace_control(ui, &load, "load");
                 if load.clicked() {
                     self.notice = match self.load() {
@@ -984,14 +1034,14 @@ impl eframe::App for Dashboard {
                     };
                 }
                 ui.separator();
-                ui.selectable_value(&mut self.prefs.theme, Theme::Dark, "Dark");
-                ui.selectable_value(&mut self.prefs.theme, Theme::Light, "Light");
+                controls::select(ui, &mut self.prefs.theme, Theme::Dark, "Dark");
+                controls::select(ui, &mut self.prefs.theme, Theme::Light, "Light");
                 egui::ComboBox::from_id_salt("density")
                     .selected_text(format!("{:?}", self.prefs.density))
                     .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut self.prefs.density, Density::Comfortable, "Comfortable");
-                        ui.selectable_value(&mut self.prefs.density, Density::Standard, "Standard");
-                        ui.selectable_value(&mut self.prefs.density, Density::Compact, "Compact");
+                        controls::select(ui, &mut self.prefs.density, Density::Comfortable, "Comfortable");
+                        controls::select(ui, &mut self.prefs.density, Density::Standard, "Standard");
+                        controls::select(ui, &mut self.prefs.density, Density::Compact, "Compact");
                     });
             });
         });
@@ -999,7 +1049,7 @@ impl eframe::App for Dashboard {
             ui.horizontal_wrapped(|ui| {
                 for page in [Page::Overview, Page::Mission, Page::Operations, Page::Markets, Page::Finance, Page::Companies, Page::News] {
                     let label = if page == Page::Overview { "HQ".to_owned() } else { format!("{page:?}") };
-                    let response = ui.selectable_value(&mut self.page, page, label);
+                    let response = controls::select(ui, &mut self.page, page, label);
                     self.trace_control(ui, &response, &format!("page-{page:?}"));
                 }
             });

@@ -14,3 +14,6 @@ Keep Technical Modernism: industrial control-room aesthetic, legible information
 ## Evidence and constraints
 C05 UI artifact: https://github.com/sguzman/compute-economy/actions/runs/48401064943/artifacts/16334995358
 Inspected shock/consolidation outcome captures show functional objective data but excessive dead space and stock widget styling. Avoid interpreting passed screenshot capture as design approval. Changes must be checked against actual screenshots, not just source. Batch owner hands-on QA after coherent redesign; keep legacy save compatibility and gameplay invariants intact.
+
+## V01 implementation submitted
+Native custom Control component, painted segmented meters, all main action/selection routing, responsive mission status/launcher and scenario-specific guide. Existing sliders/checkbox/density popup remain pending. Preserve actual native QA interactions and inspect rendered screenshots before accepting. No economy change.
