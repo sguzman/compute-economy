@@ -1130,6 +1130,14 @@ impl eframe::App for Dashboard {
                     if self.qa_trace { eprintln!("qa-sound: {}", !enabled); }
                 }
                 sound.on_hover_text(self.audio.description());
+                let ambient = self.audio.ambient();
+                let ambience = ui.add_enabled(self.audio.enabled(), Control::new(if ambient { "Ambience on" } else { "Ambience off" }).selected(ambient));
+                self.trace_control(ui, &ambience, "ambience");
+                if ambience.clicked() {
+                    self.audio.set_ambient(!ambient);
+                    if self.qa_trace { eprintln!("qa-ambience: {}", self.audio.ambient()); }
+                }
+                ambience.on_hover_text("Optional quiet synthetic ventilation; sound feedback takes priority");
             });
             if !self.notice.is_empty() { ui.label(egui::RichText::new(&self.notice).small()); }
         });

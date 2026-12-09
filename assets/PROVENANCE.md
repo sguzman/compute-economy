@@ -10,3 +10,5 @@ For every shipped asset record path, author/source, license or permission, modif
 - `spikes/eframe/src/audio.rs`: original procedural sine-tone cues, no sampled recordings or third-party compositions; repository license applies. Optional Linux paplay output, no bundled player or external music. Candidate, muted at startup; listening and owner approval pending.
 
 - C06 typography candidates: Inter, IBM Plex Mono and Space Grotesk, unmodified OFL 1.1 fonts and notices; exact sources and blob identifiers in [font notices](../docs/FONT_NOTICES.md). No final approval claimed.
+
+- Original ambient ventilation texture: deterministic filtered noise synthesized in audio.rs; no third-party audio; candidate, optional and independently muted; actual audible quality awaits owner review.
