@@ -116,3 +116,71 @@ done
 [[ "$outcome" == Won || "$outcome" == Lost ]]
 echo "Native visible-forecast Bootstrap policy finished: $outcome on day $day"
 bash ../../scripts/capture-ui.sh "$pid" screenshots/forecast-mission-outcome.png
+
+# Both new scenarios use normal UI controls, not test-only game commands.
+choose_forecast() {
+  sleep 0.25
+  local best
+  best=$(awk '$1=="qa-plan:" {v[$2]=$3} END {for (p in v) if (!found || v[p]>max) {found=1; max=v[p]; best=p}; if(found) print best}' "$log")
+  test -n "$best"
+  click_control "allocate-$best"
+  expect "^qa-allocation: $best$"
+}
+click_control page-Mission
+click_control confirm-restart
+click_control start-shock
+expect '^qa-scenario-start: MarketShock 0$'
+click_control page-Operations
+click_control power-contract
+expect '^qa-contract: true$'
+click_control page-Overview
+for day in $(seq 1 40); do
+  choose_forecast
+  click_control advance
+  expect "^qa-day: $day$"
+  if [[ "$day" == 7 ]]; then
+    expect '^qa-shock: true$'
+    bash ../../scripts/capture-ui.sh "$pid" screenshots/shock-active.png
+  fi
+  if [[ "$day" == 12 ]]; then
+    click_control save
+    expect '^qa-save: 12$'
+    click_control load
+    expect '^qa-load: 12 debt 0 samples 13$'
+    click_control page-Overview
+  fi
+  if [[ "$day" == 21 ]]; then expect '^qa-shock: false$'; fi
+  outcome=$(awk '$1=="qa-outcome:" {last=$2} END {print last}' "$log")
+  if [[ "$outcome" != Active ]]; then break; fi
+done
+[[ "$outcome" == Won ]]
+echo "Native Market Shock won on day $day"
+bash ../../scripts/capture-ui.sh "$pid" screenshots/shock-outcome.png"
+click_control page-Mission
+click_control confirm-restart
+click_control start-consolidation
+expect '^qa-scenario-start: Consolidation 0$'
+click_control page-Companies
+click_control review-acquire-2
+click_control confirm-acquire-2
+expect '^qa-acquired: 2$'
+bash ../../scripts/capture-ui.sh "$pid" screenshots/consolidation-owned.png"
+click_control page-Overview
+for day in $(seq 1 180); do
+  choose_forecast
+  click_control advance
+  expect "^qa-day: $day$"
+  expect '^qa-owned: 1$'
+  if [[ "$day" == 10 ]]; then
+    click_control save
+    expect '^qa-save: 10$'
+    click_control load
+    expect '^qa-load: 10 debt 0 samples 11$'
+    click_control page-Overview
+  fi
+  outcome=$(awk '$1=="qa-outcome:" {last=$2} END {print last}' "$log")
+  if [[ "$outcome" != Active ]]; then break; fi
+done
+[[ "$outcome" == Won ]]
+echo "Native Consolidation won on day $day"
+bash ../../scripts/capture-ui.sh "$pid" screenshots/consolidation-outcome.png"

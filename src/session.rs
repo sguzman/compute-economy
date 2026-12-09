@@ -394,9 +394,7 @@ impl Session {
             (VERSION, ["1000000", "42", "low", "bootstrap", rules]) => {
                 Self::bootstrap_with_rules(Ruleset::parse(rules)?)?
             }
-            (VERSION, ["300000", "73", "standard", "shock", "calibrated"]) => {
-                Self::market_shock()?
-            }
+            (VERSION, ["300000", "73", "standard", "shock", "calibrated"]) => Self::market_shock()?,
             (VERSION, ["1800000", "91", "low", "consolidation", "calibrated"]) => {
                 Self::consolidation()?
             }
@@ -509,13 +507,9 @@ mod tests {
     #[test]
     fn market_shock_schedule_is_global_and_replayable() {
         let mut session = Session::market_shock().unwrap();
-        let mut control = World::with_calibration(
-            300_000,
-            73,
-            PowerRegion::Standard,
-            Calibration::SELECTED,
-        )
-        .unwrap();
+        let mut control =
+            World::with_calibration(300_000, 73, PowerRegion::Standard, Calibration::SELECTED)
+                .unwrap();
         control.buy(Hardware::Efficient, 1).unwrap();
         session.apply(Command::Contract).unwrap();
         for day in 1..=40 {
@@ -535,6 +529,14 @@ mod tests {
                     (normal.mining_cents_per_unit / 2).max(1)
                 } else {
                     normal.mining_cents_per_unit
+                }
+            );
+            assert_eq!(
+                quote.inference_demand,
+                if active {
+                    (normal.inference_demand / 2).max(1)
+                } else {
+                    normal.inference_demand
                 }
             );
             if day == 7 || day == 21 {
@@ -582,14 +584,18 @@ mod tests {
     #[test]
     fn shock_without_capacity_fails_and_cash_exhaustion_is_terminal() {
         let mut session = Session::market_shock().unwrap();
-        session.apply(Command::Sell(Hardware::Efficient, 1)).unwrap();
+        session
+            .apply(Command::Sell(Hardware::Efficient, 1))
+            .unwrap();
         for _ in 0..40 {
             session.apply(Command::Advance).unwrap();
         }
         assert_eq!(session.outcome(), Outcome::Lost);
         let mut distressed = Session::market_shock().unwrap();
         distressed.apply(Command::Borrow(150_000)).unwrap();
-        distressed.apply(Command::Buy(Hardware::Balanced, 1)).unwrap();
+        distressed
+            .apply(Command::Buy(Hardware::Balanced, 1))
+            .unwrap();
         distressed.apply(Command::Retain(true)).unwrap();
         distressed.apply(Command::Allocate(100)).unwrap();
         // Consume cash with valid coin orders, then hold mining rewards.

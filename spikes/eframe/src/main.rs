@@ -609,18 +609,27 @@ impl Dashboard {
                             ui.label(format!("Post-purchase parent cash {}", money(i128::from(cash) - i128::from(price))));
                             ui.small("Subsidiary keeps its own assets and obligations. Half of positive daily cash surplus may be distributed, subject to reserve.");
                             ui.horizontal_wrapped(|ui| {
-                                if ui.add_enabled(enabled, egui::Button::new("Confirm acquisition")).clicked() {
+                                let confirm = ui.add_enabled(enabled, egui::Button::new("Confirm acquisition"));
+                                self.trace_control(ui, &confirm, &format!("confirm-acquire-{index}"));
+                                if confirm.clicked() {
                                     self.notice = match self.session.apply(Command::Acquire(index)) {
-                                        Ok(()) => format!("{name} acquired for {}", money(price.into())),
+                                        Ok(()) => {
+                                            if self.qa_trace { eprintln!("qa-acquired: {index}"); }
+                                            format!("{name} acquired for {}", money(price.into()))
+                                        },
                                         Err(err) => format!("{err:?}"),
                                     };
                                     self.acquisition_target = None;
                                 }
                                 if ui.button("Cancel").clicked() { self.acquisition_target = None; }
                             });
-                        } else if ui.add_enabled(enabled, egui::Button::new("Review acquisition")).clicked() {
-                            self.set_speed(Speed::Paused);
-                            self.acquisition_target = Some(index);
+                        } else {
+                            let review = ui.add_enabled(enabled, egui::Button::new("Review acquisition"));
+                            self.trace_control(ui, &review, &format!("review-acquire-{index}"));
+                            if review.clicked() {
+                                self.set_speed(Speed::Paused);
+                                self.acquisition_target = Some(index);
+                            }
                         }
                         if price > cash { ui.small(format!("Additional cash needed: {}", money(i128::from(price - cash)))); }
                     } else if let Some(report) = self.session.last() {
@@ -684,6 +693,8 @@ impl Dashboard {
                     eprintln!("qa-cash-samples: {}", self.session.cash_history().len());
                     eprintln!("qa-day: {}", self.day);
                     eprintln!("qa-outcome: {:?}", outcome);
+                    eprintln!("qa-shock: {}", self.session.world().shock_active());
+                    eprintln!("qa-owned: {}", self.session.owned_companies());
                     eprintln!("qa-world-settlements: {}", report.settlements.iter().flatten().count());
                 }
                 if let Some(r) = report.settlements[0] {
