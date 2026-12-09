@@ -34,3 +34,6 @@ Forge completed 684 depth cells on 9cdd757; UI passed, Cargo stopped on one form
 
 ## Annual holdout acceptance and capital validation
 See C05_HOLDOUT_REPORT.md. Both backends verified exact matrices. Provisional 160/300/200 with Entry 60% selected for capital validation, not merged into live economy. 78 capital cells on new seeds 48–63, including constrained capital to exercise debt. CI pending.
+
+## B03 candidate validation
+Forge completed 78 capital cells; [report](C05_CAP_VALID_REPORT.md) and [CSV](C05_CAP_VALID.csv) archived. Real credit use at $4k capital, profitable acquisition contrasts and overexpansion losses establish meaningful tradeoffs. Cargo formatting correction pending verification. No production rules change yet.

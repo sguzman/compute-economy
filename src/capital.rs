@@ -238,7 +238,10 @@ pub fn report() {
                     if capital == 400_000
                         && !matches!(
                             policy,
-                            Policy::Static1 | Policy::ExpandCash | Policy::ExpandCredit | Policy::HoldCoins
+                            Policy::Static1
+                                | Policy::ExpandCash
+                                | Policy::ExpandCredit
+                                | Policy::HoldCoins
                         )
                     {
                         continue;
