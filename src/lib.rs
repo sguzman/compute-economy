@@ -1,6 +1,7 @@
 //! Minimal balanced-ledger kernel; amounts are integer cents.
 pub mod economy;
 pub mod presentation;
+pub mod session;
 pub mod stress;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Ledger {

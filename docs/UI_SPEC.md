@@ -8,3 +8,6 @@ The native prototype now targets the shared World rather than isolated Business.
 
 ## C04 functional screens
 Overview retains initial purchase/advance controls and actual world settlements. Operations exposes installed capacity, regional tariff contract, agent subscription and hardware resale. Markets exposes holdings, book/market values, exchange inventory, ten-coin purchases, full sale and reward retention toggle commands. Finance exposes principal, credit, asset categories, $500 borrowing/repayment; Companies exposes rival status and acquisitions; News renders typed actual events. Initial bounded controls are for functional integration, not final UX. Region choice, variable trade sizes and explicit state of reward retention still need integration; C06 visual quality gate remains mandatory.
+
+## C04 save architecture
+The Session core owns a World and ordered successful commands, plus seed, founding capital and region. CE-JOURNAL-1 is a dependency-free text replay format with FNV-1a accidental corruption checksum, 4 MB and 100,000 command limits. Replay restores the full world, latest settlement and future deterministic trajectory; failed commands are not persisted. Version is ruleset-specific, not a cross-version guarantee. Native disk persistence and UI history restoration remain next work.
