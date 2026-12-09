@@ -130,3 +130,6 @@ Core 48209011835 and UI 48209011890 passed on 0a417fd. Added typed causal events
 
 ## C03 news CI correction
 Forge core and graphical CI passed on 6829498 (48209526157 and 48209526129). Cargo format passed; strict Clippy rejected nested insolvency-news conditional. Replaced with equivalent let-chain without changing behavior. Corrected CI pending. Next baseline integrated stress/strategy report and C03 gate assessment. No human action.
+
+## C03 news verified / integrated strategy stress harness
+Core 48209954848 and UI 48209954857 passed on fedf407. Added src/stress.rs and wired report into existing headless demo, with five fixed policies (mining, inference, adaptive, leveraged, consolidation), 64 seeds x up to 365 days each, exact replay, ledger and inventory reconciliation, coin/demand conservation, regional limits and bounded news checks. Report emits C03_BASELINE and C03_RESULT lines in existing Cargo/Forge run logs; no separate binary or dependency. CI pending; no measured outcomes yet. Next retrieve results, compare both backends, archive baseline report, assess C03 gate and batch C02 visual review before C04. Provisional fixed strategies are not optimization claims. No human action currently.
