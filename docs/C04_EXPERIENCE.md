@@ -1,0 +1,16 @@
+# C04 experience redesign — HQ-first
+
+D06 rejects the tabbed administrative tool even though core and native regression tests passed. Preserve the simulation, make headquarters the primary place the player spends time, and give economic decisions visible spatial and temporal consequences. No navigable 3D world, physical placement, new renderer, or scope expansion.
+
+## R1: Playable operational center
+- Start paused. Manual day step remains available. 1x, 2x, 4x settle every 4/2/1 wall-clock seconds respectively. No elapsed-time backlog or offline earnings. Pause on load, restart, terminal outcome, or errors. Journal records days, not timing.
+- HQ leads with the state-driven rendered facility (click to inspect infrastructure), capacity/grid, next facility stage, available cash and active allocation, real quotes and last close. Keep common decisions visible without navigating to separate forms.
+- Equipment installs are compact product-like tiles with visual schematics, roles, capacity, power and price; disabled on grid/cash/terminal constraints, purchase confirms actual capacity change. Facility illustration remains representative, not literal count or placement.
+- Named fictional competitors differentiate the policies; names provisional, not cleared for commercial trademark use.
+- Secondary management views remain functional but require a coherent redesign in R2. Prior target resolution matrix plus owner-sized ~940x510 tiled window should be considered; no claim of fit yet.
+
+## R2: Decision and consequence loop
+Replace plain operations/markets/finance/company forms with deliberately designed screens (market history, actual economic feedback, explicit selections and quantities, clear acquisition tradeoffs and meaningful news). Make mission progress and new-game flow intelligible; provide contextual guidance for first actions, and make outcome satisfying. Maintain exact accounting and deterministic persistence. Improve constrained-window layouts and avoid auto-scroll jumps.
+
+## R3: Batch gameplay acceptance
+Archive new native screenshots and verify time controls, pause, purchase, mission, save/load, viewport and all secondary views. Owner review once substantive gameplay experience is present, not after every cosmetic iteration. Then C05 balance; C06 final production art/audio/identity remains mandatory. This first increment is not release-grade graphics.

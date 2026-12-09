@@ -15,10 +15,31 @@ enum Page {
     News,
 }
 
-const COMPANY_NAMES: [&str; 4] = ["Your company", "Mining specialist", "Inference specialist", "Adaptive rival"];
+const COMPANY_NAMES: [&str; 4] = ["Your company", "Basalt Compute", "Lattice Systems", "Meridian Grid"];
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Speed {
+    Paused,
+    Normal,
+    Fast,
+    Rapid,
+}
+
+impl Speed {
+    fn interval(self) -> Option<std::time::Duration> {
+        match self {
+            Self::Paused => None,
+            Self::Normal => Some(std::time::Duration::from_secs(4)),
+            Self::Fast => Some(std::time::Duration::from_secs(2)),
+            Self::Rapid => Some(std::time::Duration::from_secs(1)),
+        }
+    }
+}
 
 struct Dashboard {
     page: Page,
+    speed: Speed,
+    next_day: Option<std::time::Instant>,
     session: Session,
     save_path: std::path::PathBuf,
     confirm_restart: bool,
@@ -57,6 +78,8 @@ impl Dashboard {
             save_path,
             confirm_restart: false,
             page: Page::Overview,
+            speed: Speed::Paused,
+            next_day: None,
             prefs: Preferences { theme, density },
             allocation: 50,
             day: 0,
@@ -109,6 +132,7 @@ impl Dashboard {
         self.day = session.last().map_or(0, |report| report.day);
         self.allocation = session.allocation();
         self.session = session;
+        self.set_speed(Speed::Paused);
         Ok(())
     }
 
@@ -134,13 +158,13 @@ impl Dashboard {
         style.visuals.widgets.hovered.fg_stroke.color = color(p.text);
         style.visuals.widgets.inactive.bg_stroke.color = color(p.border);
         style.visuals.widgets.hovered.bg_stroke.color = color(p.accent);
-        style.spacing.window_margin = egui::Margin::same(20);
+        style.spacing.window_margin = egui::Margin::same(10);
         style.text_styles.insert(egui::TextStyle::Body, egui::FontId::proportional(15.0));
         style.text_styles.insert(egui::TextStyle::Button, egui::FontId::proportional(15.0));
         style.text_styles.insert(egui::TextStyle::Heading, egui::FontId::proportional(21.0));
         let spacing = self.prefs.density.spacing() as f32;
         style.spacing.item_spacing = egui::vec2(spacing, spacing * 0.5);
-        style.spacing.interact_size.y = self.prefs.density.row_height() as f32;
+        style.spacing.interact_size.y = (self.prefs.density.row_height() as f32 - 8.0).max(24.0);
         ctx.set_style(style);
         self.applied = Some(self.prefs);
     }
@@ -234,6 +258,7 @@ impl Dashboard {
     }
 
     fn reset_session_view(&mut self) {
+        self.set_speed(Speed::Paused);
         self.day = 0;
         self.allocation = self.session.allocation();
         self.confirm_restart = false;
@@ -372,42 +397,249 @@ impl Dashboard {
         }
     }
 
-    fn metric(ui: &mut egui::Ui, label: &str, value: String) {
-        ui.vertical(|ui| {
-            ui.label(egui::RichText::new(label).small().weak());
-            ui.label(egui::RichText::new(value).size(32.0).strong());
-        });
+    fn can_advance(&self) -> bool {
+        !self.session.world().firms()[0].insolvent() && self.session.outcome() == Outcome::Active
     }
+
+    fn set_speed(&mut self, speed: Speed) {
+        self.speed = speed;
+        self.next_day = speed.interval().map(|delay| std::time::Instant::now() + delay);
+    }
+
+    fn advance_day(&mut self) {
+        match self.session.apply(Command::Advance) {
+            Ok(()) => {
+                let report = self.session.last().expect("settled day");
+                self.day = report.day;
+                let outcome = self.session.outcome();
+                if self.qa_trace {
+                    eprintln!("qa-cash-samples: {}", self.session.cash_history().len());
+                    eprintln!("qa-day: {}", self.day);
+                    eprintln!("qa-outcome: {:?}", outcome);
+                    eprintln!("qa-world-settlements: {}", report.settlements.iter().flatten().count());
+                }
+                if let Some(r) = report.settlements[0] {
+                    let margin = i128::from(r.mining_revenue) + i128::from(r.inference_revenue)
+                        + i128::from(r.agent_revenue) - i128::from(r.energy_cost)
+                        - i128::from(r.agent_cost) - i128::from(r.interest_cost)
+                        - i128::from(r.depreciation);
+                    self.notice = format!("Day {} closed · Operating earnings {}", self.day, money(margin));
+                }
+                if !self.can_advance() {
+                    self.set_speed(Speed::Paused);
+                    self.page = Page::Mission;
+                } else {
+                    self.set_speed(self.speed);
+                }
+            }
+            Err(err) => {
+                self.set_speed(Speed::Paused);
+                self.notice = format!("{err:?}");
+            }
+        }
+    }
+
+    fn tick(&mut self, ctx: &egui::Context) {
+        if let Some(deadline) = self.next_day {
+            if !self.can_advance() {
+                self.set_speed(Speed::Paused);
+                return;
+            }
+            if std::time::Instant::now() >= deadline {
+                // At most one settlement per frame; never replay wall-clock backlog.
+                self.advance_day();
+            }
+            if let Some(next) = self.next_day {
+                ctx.request_repaint_after(next.saturating_duration_since(std::time::Instant::now()));
+            }
+        }
+    }
+
+    fn market_card(&mut self, ui: &mut egui::Ui, tier: Hardware, enabled: bool) {
+        let p = self.prefs.theme.palette();
+        let (name, role) = match tier {
+            Hardware::Entry => ("E-10 / NODE", "Starter capacity"),
+            Hardware::Balanced => ("B-30 / RACK", "General purpose"),
+            Hardware::Efficient => ("X-60 / CLUSTER", "High efficiency"),
+        };
+        egui::Frame::new()
+            .fill(color(p.panel))
+            .stroke(egui::Stroke::new(1.0, color(p.border)))
+            .inner_margin(egui::Margin::same(10))
+            .show(ui, |ui| {
+                ui.set_min_width(ui.available_width());
+                ui.label(egui::RichText::new(name).monospace().strong().color(color(p.accent)));
+                ui.label(egui::RichText::new(role).small().weak());
+                // Stylized equipment schematic, not an extra simulation entity.
+                let (response, painter) = ui.allocate_painter(egui::vec2(ui.available_width().min(200.0), 30.0), egui::Sense::hover());
+                let modules = match tier { Hardware::Entry => 1, Hardware::Balanced => 2, Hardware::Efficient => 3 };
+                let box_width = (response.rect.width() - 8.0) / 3.0;
+                for n in 0..modules {
+                    let rect = egui::Rect::from_min_size(response.rect.min + egui::vec2(n as f32 * (box_width + 3.0), 3.0), egui::vec2(box_width, 24.0));
+                    painter.rect_filled(rect, 3.0, color(p.border));
+                    painter.rect_filled(egui::Rect::from_min_size(rect.min + egui::vec2(5.0, 6.0), egui::vec2(3.0, 12.0)), 1.0, color(p.accent));
+                }
+                ui.label(format!("+{} compute · {} W", tier.capacity(), tier.watts()));
+                let firm = &self.session.world().firms()[0];
+                let fits = firm.installed_watts().unwrap_or(i64::MAX).saturating_add(tier.watts()) <= firm.region().grid_limit_watts();
+                let affordable = firm.accounts().cash() >= tier.cost();
+                let purchase = ui.add_enabled(enabled && fits && affordable, egui::Button::new(format!("Install {}", money(tier.cost().into()))));
+                if tier == Hardware::Efficient { self.trace_control(ui, &purchase, "purchase-efficient"); }
+                if purchase.clicked() {
+                    let old = firm.capacity().unwrap_or(0);
+                    self.notice = match self.session.apply(Command::Buy(tier, 1)) {
+                        Ok(()) => {
+                            let capacity = self.session.world().firms()[0].capacity().unwrap();
+                            if self.qa_trace { eprintln!("qa-capacity: {capacity}"); }
+                            ui.ctx().request_repaint();
+                            format!("{name} installed · {old} → {capacity} compute")
+                        }
+                        Err(err) => format!("{err:?}"),
+                    };
+                }
+                if !fits { ui.small("Regional grid at capacity"); }
+                else if !affordable { ui.small("Insufficient cash"); }
+            });
+    }
+
+    fn headquarters(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        let view = Overview::from_business(&self.session.world().firms()[0]).expect("valid firm");
+        let p = self.prefs.theme.palette();
+        let enabled = self.can_advance();
+        let texture = self.facility_texture(ctx, view.facility.asset_key());
+        let next = match view.capacity { ..=0 => 1, 1..=29 => 30, 30..=119 => 120, _ => 120 };
+        ui.horizontal_wrapped(|ui| {
+            ui.label(egui::RichText::new("HEADQUARTERS").monospace().small().color(color(p.accent)));
+            ui.label(egui::RichText::new(format!("REGION / {:?}", self.session.world().firms()[0].region())).monospace().small().weak());
+        });
+        egui::Frame::new()
+            .fill(color(p.panel))
+            .stroke(egui::Stroke::new(1.0, color(p.border)))
+            .inner_margin(egui::Margin::same(12))
+            .show(ui, |ui| {
+                ui.set_min_width(ui.available_width());
+                ui.columns(2, |cols| {
+                    cols[0].label(egui::RichText::new(view.facility.label()).size(22.0).strong());
+                    if let Some(texture) = &texture {
+                        let size = texture.size_vec2();
+                        let max_height = (ctx.screen_rect().height() * 0.43).clamp(150.0, 360.0);
+                        let width = cols[0].available_width().min(max_height * size.x / size.y);
+                        let response = cols[0].add(egui::Image::new((texture.id(), egui::vec2(width, width * size.y / size.x))).sense(egui::Sense::click()));
+                        if response.clicked() { self.page = Page::Operations; }
+                        response.on_hover_text("Inspect infrastructure and electricity");
+                    } else {
+                        cols[0].label("Facility illustration unavailable");
+                    }
+                    cols[0].horizontal_wrapped(|ui| {
+                        ui.strong(format!("{} compute", view.capacity));
+                        ui.label(format!("{} / {} W", self.session.world().firms()[0].installed_watts().unwrap(), self.session.world().firms()[0].region().grid_limit_watts()));
+                    });
+                    cols[0].add(egui::ProgressBar::new((view.capacity as f32 / next as f32).clamp(0.0, 1.0)).text(if view.capacity >= 120 { "Expanded facility".into() } else { format!("Next facility stage: {next} compute") }));
+                    cols[1].label(egui::RichText::new("OPERATING PLAN").monospace().small().color(color(p.accent)));
+                    cols[1].horizontal_wrapped(|ui| {
+                        ui.label(egui::RichText::new(money(view.cash.into())).size(24.0).strong());
+                        ui.small("available cash");
+                    });
+                    cols[1].label(format!("Group equity {} · Parent profit {}", money(self.session.world().group_net_assets()), money(view.profit)));
+                    cols[1].separator();
+                    cols[1].label(format!("Mining {} / coin · AI {} / job", money(view.mining_quote.into()), money(view.inference_quote.into())));
+                    cols[1].label(format!("Power {} / kWh · Shared AI demand {}", money(self.session.world().firms()[0].effective_power_tariff().into()), view.inference_demand));
+                    cols[1].horizontal_wrapped(|ui| {
+                        ui.strong(format!("Mine {}%", self.allocation));
+                        ui.strong(format!("AI {}%", 100 - self.allocation));
+                    });
+                    if cols[1].add_enabled(enabled, egui::Slider::new(&mut self.allocation, 0..=100).suffix("%")).changed() {
+                        if let Err(err) = self.session.apply(Command::Allocate(self.allocation)) {
+                            self.allocation = self.session.allocation();
+                            self.notice = format!("{err:?}");
+                        }
+                    }
+                    cols[1].horizontal_wrapped(|ui| {
+                        for (label, value) in [("AI", 0), ("Split", 50), ("Mine", 100)] {
+                            if ui.add_enabled(enabled, egui::Button::new(label)).clicked() {
+                                match self.session.apply(Command::Allocate(value)) {
+                                    Ok(()) => self.allocation = value,
+                                    Err(err) => self.notice = format!("{err:?}"),
+                                }
+                            }
+                        }
+                    });
+                    if let Some(report) = self.session.last() {
+                        if let Some(r) = report.settlements[0] {
+                            let used = r.mining_units + r.inference_units;
+                            cols[1].small(format!("Last close: {used} work units · {} mining revenue · {} AI revenue", money(r.mining_revenue.into()), money((i128::from(r.inference_revenue) + i128::from(r.agent_revenue)))));
+                        }
+                    } else {
+                        cols[1].small("Set an allocation, then run the clock to settle your first day.");
+                    }
+                });
+            });
+        if self.session.mode() == Mode::Bootstrap {
+            ui.horizontal_wrapped(|ui| {
+                ui.strong(format!("BOOTSTRAP · Day {}/30", self.day));
+                ui.label(format!("{} / 60 compute · 7-day earnings {}", view.capacity, money(self.session.operating_margin())));
+                if ui.button("Mission briefing").clicked() { self.page = Page::Mission; }
+            });
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui.heading("Expand your facility");
+            ui.small("Install equipment to increase productive capacity");
+        });
+        if ui.available_width() >= 600.0 {
+            ui.columns(3, |cols| {
+                for (col, tier) in cols.iter_mut().zip([Hardware::Entry, Hardware::Balanced, Hardware::Efficient]) {
+                    self.market_card(col, tier, enabled);
+                }
+            });
+        } else {
+            for tier in [Hardware::Entry, Hardware::Balanced, Hardware::Efficient] {
+                self.market_card(ui, tier, enabled);
+            }
+        }
+        ui.separator();
+        self.cash_chart(ui);
+        if let Some(report) = self.session.last() {
+            if let Some(r) = report.settlements[0] {
+                ui.label(format!("Last close · power {} · depreciation {} · agents {} · interest {}", money(r.energy_cost.into()), money(r.depreciation.into()), money(r.agent_cost.into()), money(r.interest_cost.into())));
+                ui.label(format!("Market: {} / {} requested AI jobs filled · {} coins issued", report.inference_served, report.inference_requested, report.coins_issued));
+            }
+        }
+        if view.insolvent { ui.strong("Insolvent — operations halted."); }
+    }
+
 }
 
 impl eframe::App for Dashboard {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.apply_style(ctx);
+        self.tick(ctx);
         egui::TopBottomPanel::top("toolbar").show(ctx, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.heading("COMPUTE ECONOMY");
                 ui.separator();
                 ui.label(format!("DAY {:03} · {:?}", self.day, self.session.mode()));
                 if self.session.outcome() != Outcome::Active { ui.strong(format!("Mission: {:?}", self.session.outcome())); }
-                    let advance = ui.add_enabled(!self.session.world().firms()[0].insolvent() && self.session.outcome() == Outcome::Active, egui::Button::new("Advance day"));
-                    self.trace_control(ui, &advance, "advance");
-                    if advance.clicked() {
-                        advance.request_focus();
-                        match self.session.apply(Command::Advance) {
-                            Ok(()) => {
-                                let report = self.session.last().expect("settled day");
-                                self.day = report.day;
-                                if self.qa_trace {
-                                    eprintln!("qa-cash-samples: {}", self.session.cash_history().len());
-                                    eprintln!("qa-day: {}", self.day);
-                                    eprintln!("qa-outcome: {:?}", self.session.outcome());
-                                    eprintln!("qa-world-settlements: {}", report.settlements.iter().flatten().count());
-                                }
-                                self.notice.clear();
-                            }
-                            Err(err) => self.notice = format!("{err:?}"),
-                        }
+                let advance = ui.add_enabled(self.can_advance(), egui::Button::new("Step day"));
+                self.trace_control(ui, &advance, "advance");
+                if advance.clicked() {
+                    advance.request_focus();
+                    self.set_speed(Speed::Paused);
+                    self.advance_day();
+                }
+                for (speed, label, trace) in [
+                    (Speed::Paused, "Pause", "clock-pause"),
+                    (Speed::Normal, "1×", "clock-normal"),
+                    (Speed::Fast, "2×", "clock-fast"),
+                    (Speed::Rapid, "4×", "clock-rapid"),
+                ] {
+                    let response = ui.add_enabled(self.can_advance(), egui::Button::new(label).selected(self.speed == speed));
+                    self.trace_control(ui, &response, trace);
+                    if response.clicked() {
+                        self.set_speed(speed);
+                        if self.qa_trace { eprintln!("qa-clock: {trace}"); }
+                        ctx.request_repaint();
                     }
+                }
                 ui.separator();
                 let save = ui.button("Save");
                 self.trace_control(ui, &save, "save");
@@ -448,11 +680,12 @@ impl eframe::App for Dashboard {
         egui::TopBottomPanel::top("navigation").show(ctx, |ui| {
             ui.horizontal_wrapped(|ui| {
                 for page in [Page::Overview, Page::Mission, Page::Operations, Page::Markets, Page::Finance, Page::Companies, Page::News] {
-                    let response = ui.selectable_value(&mut self.page, page, format!("{page:?}"));
+                    let label = if page == Page::Overview { "HQ".to_owned() } else { format!("{page:?}") };
+                    let response = ui.selectable_value(&mut self.page, page, label);
                     self.trace_control(ui, &response, &format!("page-{page:?}"));
                 }
             });
-            ui.label(&self.notice);
+            if !self.notice.is_empty() { ui.label(egui::RichText::new(&self.notice).small()); }
         });
         egui::CentralPanel::default().show(ctx, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
@@ -465,135 +698,7 @@ impl eframe::App for Dashboard {
                     Page::News => { self.news(ui); return; }
                     Page::Overview => {}
                 }
-                let view = Overview::from_business(&self.session.world().firms()[0]).expect("valid firm");
-                ui.heading("Business overview");
-                ui.label(egui::RichText::new("Operations / Daily settlement").weak());
-                let p = self.prefs.theme.palette();
-                let texture = self.facility_texture(ctx, view.facility.asset_key());
-                ui.columns(3, |cols| {
-                    for (col, (label, value)) in cols.iter_mut().zip([
-                        ("GROUP NET ASSETS", money(self.session.world().group_net_assets())),
-                        ("LIQUID CAPITAL", money(view.cash.into())),
-                        ("PARENT NET PROFIT", money(view.profit)),
-                    ]) {
-                        egui::Frame::new()
-                            .fill(color(p.panel))
-                            .stroke(egui::Stroke::new(1.0_f32, color(p.border)))
-                            .inner_margin(egui::Margin::same(12))
-                            .show(col, |ui| {
-                                ui.set_min_width(ui.available_width());
-                                Self::metric(ui, label, value);
-                            });
-                    }
-                });
-                egui::Frame::new()
-                    .fill(color(p.panel))
-                    .stroke(egui::Stroke::new(1.0_f32, color(p.border)))
-                    .inner_margin(egui::Margin::same(16))
-                    .show(ui, |ui| {
-                        ui.set_min_width(ui.available_width());
-                        ui.columns(2, |cols| {
-                            cols[0].label(egui::RichText::new("COMPUTE INFRASTRUCTURE").small().color(color(p.secondary)));
-                            cols[0].heading(view.facility.label());
-                            cols[0].label(egui::RichText::new(format!("{}", view.capacity)).size(36.0).strong());
-                            cols[0].label("Installed compute units");
-                            cols[0].label(format!("Equipment book value: {}", money(view.equipment.into())));
-                            cols[0].label(format!("Outstanding liabilities: {}", money(view.liabilities.into())));
-                            self.cash_chart(&mut cols[0]);
-                            if let Some(texture) = &texture {
-                                let limit = match self.prefs.density {
-                                    Density::Compact => 260.0,
-                                    Density::Standard => 320.0,
-                                    Density::Comfortable => 360.0,
-                                };
-                                let width = cols[1].available_width().min(limit);
-                                let size = texture.size_vec2();
-                                cols[1].image((texture.id(), egui::vec2(width, width * size.y / size.x)));
-                                cols[1].label(egui::RichText::new("Representative facility, not literal inventory").small().weak());
-                            } else {
-                                cols[1].label(egui::RichText::new("Facility illustration unavailable").small().weak());
-                            }
-                        });
-                    });
-                ui.separator();
-                ui.columns(2, |cols| {
-                    cols[0].heading("Market quotes");
-                    cols[0].label(format!("Electricity: {} / kWh", money(view.energy_quote.into())));
-                    cols[0].label(format!("Coin price: {} / coin", money(view.mining_quote.into())));
-                    cols[0].label(format!("Inference: {} / unit", money(view.inference_quote.into())));
-                    cols[0].label(format!("Shared inference demand: {} units", view.inference_demand));
-                    cols[1].heading("Compute allocation");
-                    cols[1].label(format!("Capacity: {} units", view.capacity));
-                    if cols[1].add_enabled(!view.insolvent, egui::Slider::new(&mut self.allocation, 0..=100).text("Mining %")).changed() {
-                        if let Err(err) = self.session.apply(Command::Allocate(self.allocation)) {
-                            self.allocation = self.session.allocation();
-                            self.notice = format!("{err:?}");
-                        }
-                    }
-                    cols[1].label(format!("Inference allocation: {}%", 100 - self.allocation));
-
-                });
-                ui.separator();
-                ui.heading("Hardware marketplace");
-                egui::Grid::new("hardware").min_col_width((ui.available_width() / 5.0 - 20.0).clamp(90.0, 260.0)).striped(true).show(ui, |ui| {
-                    ui.strong("Tier");
-                    ui.strong("Capacity");
-                    ui.strong("Power");
-                    ui.strong("Price");
-                    ui.strong("Action");
-                    ui.end_row();
-                    for tier in [Hardware::Entry, Hardware::Balanced, Hardware::Efficient] {
-                        ui.label(format!("{tier:?}"));
-                        ui.label(tier.capacity().to_string());
-                        ui.label(format!("{} W", tier.watts()));
-                        ui.label(money(tier.cost().into()));
-                        let purchase = ui.add_enabled(!view.insolvent && self.session.world().firms()[0].accounts().cash() >= tier.cost(), egui::Button::new("Purchase"));
-                        if matches!(tier, Hardware::Efficient) { self.trace_control(ui, &purchase, "purchase-efficient"); }
-                        if purchase.clicked() {
-                            self.notice = match self.session.apply(Command::Buy(tier, 1)) {
-                                Ok(()) => {
-                                    if self.qa_trace { eprintln!("qa-capacity: {}", self.session.world().firms()[0].capacity().expect("valid capacity")); }
-                                    ctx.request_repaint();
-                                    format!("Purchased {tier:?} equipment")
-                                },
-                                Err(err) => format!("{err:?}"),
-                            };
-                        }
-                        ui.end_row();
-                    }
-                });
-                ui.separator();
-                ui.heading("Latest settlement");
-                if let Some(report) = self.session.last() {
-                    if let Some(r) = report.settlements[0] {
-                        ui.label(format!("Mining {} · Inference {} · Electricity {} · Unpaid {}", money(r.mining_revenue.into()), money(r.inference_revenue.into()), money(r.energy_cost.into()), money(r.unpaid.into())));
-                        ui.label(format!("Depreciation {} · Agent income {} · Agent cost {} · Interest {}", money(r.depreciation.into()), money(r.agent_revenue.into()), money(r.agent_cost.into()), money(r.interest_cost.into())));
-                        ui.label(format!("Shared inference: {} / {} requested · Coins issued: {} / {} mining work", report.inference_served, report.inference_requested, report.coins_issued, report.mining_work));
-                    }
-                    if self.qa_trace { eprintln!("qa-world-settlements: {}", report.settlements.iter().flatten().count()); }
-                } else {
-                    ui.label("Advance the first day to settle operations.");
-                }
-                if self.session.world().firms()[0].insolvent() {
-                    ui.label("Insolvent — operations halted.");
-                }
-                ui.separator();
-                ui.heading("Companies");
-                egui::Grid::new("company-summary").striped(true).show(ui, |ui| {
-                    ui.strong("Company");
-                    ui.strong("Cash");
-                    ui.strong("Compute");
-                    ui.strong("Status");
-                    ui.end_row();
-                    for (index, firm) in self.session.world().firms().iter().enumerate() {
-                        ui.label(["Your company", "Mining specialist", "Inference specialist", "Adaptive rival"][index]);
-                        ui.label(money(firm.accounts().cash().into()));
-                        ui.label(firm.capacity().expect("valid capacity").to_string());
-                        ui.label(if firm.insolvent() { "Insolvent" } else if self.session.world().owns(index) { "Owned" } else { "Independent" });
-                        ui.end_row();
-                    }
-                });
-                ui.label(&self.notice);
+                self.headquarters(ui, ctx);
             });
         });
         if self.applied != Some(self.prefs) {

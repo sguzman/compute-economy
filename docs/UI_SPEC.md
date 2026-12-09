@@ -18,3 +18,6 @@ Native save/load uses one manual slot in XDG_DATA_HOME/compute-economy/session.c
 Mission page exposes Sandbox and Bootstrap, with explicit reset confirmation. Bootstrap starts empty with $10,000, low-cost region, seed 42; success requires 60 installed compute and positive trailing seven settled days of operating earnings inclusive of depreciation/energy/agent/interest costs by day 30. Trades and dividends do not count. Insolvency or unmet deadline fails; outcomes freeze simulation commands and survive replay. CE-JOURNAL-2 stores mode; v1 sandbox decode supported. Scenario goals provisional pending balance tuning and actual verification. No production visual approval implied.
 
 Native scripted QA now tests a successful save, debt mutation, load restoration, then a confirmed new Bootstrap mission and full 30-day deadline-failure path with terminal save restoration. Core tests separately verify winning reachability. Graphical CI evidence pending.
+
+## D06 HQ-first remediation
+See [C04_EXPERIENCE.md](C04_EXPERIENCE.md). R1 replaces overview with active headquarters and clock, state-driven facility progression, contextual allocation and equipment installs; supporting pages remain transitional. Time controls only affect when deterministic day commands execute. No offline progress. R2 and R3 remain outstanding. Production visual gate unchanged.

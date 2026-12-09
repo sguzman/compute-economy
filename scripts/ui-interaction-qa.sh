@@ -77,3 +77,20 @@ expect '^qa-save: 30$'
 click_control load
 expect '^qa-load: 30 debt 0 samples 31$'
 echo 'Native mission reached its deadline, failed as expected, and restored terminal save.'
+
+click_control page-Mission
+click_control confirm-restart
+# Start Bootstrap again, then exercise actual clock without manual advancement.
+click_control start-bootstrap
+expect '^qa-bootstrap-start: 0$'
+click_control clock-rapid
+expect '^qa-clock: clock-rapid$'
+expect '^qa-day: 1$'
+click_control clock-pause
+expect '^qa-clock: clock-pause$'
+sleep 2
+if tail -n "+$((cursor + 1))" "$log" | grep -E '^qa-day: [0-9]+$' >/dev/null; then
+  echo "Unexpected settlement while paused" >&2
+  exit 1
+fi
+echo 'Native automatic clock and pause verified.'
