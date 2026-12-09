@@ -1,12 +1,13 @@
 use compute_economy::economy::{Hardware, PowerRegion};
 use compute_economy::economy::shared::News;
-use compute_economy::session::{Command, Session};
+use compute_economy::session::{Command, Mode, Outcome, Session};
 use compute_economy::presentation::{Density, Overview, Preferences, Theme, money};
 use eframe::egui;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Page {
     Overview,
+    Mission,
     Operations,
     Markets,
     Finance,
@@ -20,6 +21,7 @@ struct Dashboard {
     page: Page,
     session: Session,
     save_path: std::path::PathBuf,
+    confirm_restart: bool,
     prefs: Preferences,
     allocation: u8,
     day: u64,
@@ -53,6 +55,7 @@ impl Dashboard {
         Self {
             session,
             save_path,
+            confirm_restart: false,
             page: Page::Overview,
             prefs: Preferences { theme, density },
             allocation: 50,
@@ -75,7 +78,7 @@ impl Dashboard {
         root.join("compute-economy").join("session.ce")
     }
 
-    fn save(&self) -> Result<(), Box<dyn std::error::Error>> {
+    fn save_session(&self) -> Result<(), Box<dyn std::error::Error>> {
         use std::io::Write;
         if let Some(parent) = self.save_path.parent().filter(|p| !p.as_os_str().is_empty()) {
             std::fs::create_dir_all(parent)?;
@@ -193,6 +196,47 @@ impl Dashboard {
         }
         response.on_hover_text(format!("Range: {} to {} · days {}–{} · local scale", money(lo.into()), money(hi.into()), first.0, last.0));
         ui.label(egui::RichText::new(if count == 1 { "Advance days to build history." } else { "Local range · up to 30 settled days" }).small().weak());
+    }
+
+    fn mission(&mut self, ui: &mut egui::Ui) {
+        ui.heading("Mission control");
+        match self.session.mode() {
+            Mode::Sandbox => { ui.label("Sandbox · no required objective."); }
+            Mode::Bootstrap => {
+                ui.heading("Bootstrap / first profitable operation");
+                ui.label("Build at least 60 compute units and achieve a positive seven-day operating margin before day 30. Margin includes depreciation, energy, agent upkeep and interest; trades and dividends do not qualify.");
+                ui.label(format!("DAY {} / 30 · Capacity {} / 60", self.day, self.session.world().firms()[0].capacity().unwrap()));
+                ui.label(format!("Operating margin ({}/7 days): {}", self.session.margin_days(), money(self.session.operating_margin())));
+                ui.heading(match self.session.outcome() {
+                    Outcome::Active => "Mission active",
+                    Outcome::Won => "Mission complete",
+                    Outcome::Lost => "Mission failed",
+                });
+            }
+        }
+        ui.separator();
+        ui.label("Start a new session (unsaved progress will be discarded).");
+        ui.checkbox(&mut self.confirm_restart, "I understand; replace current session");
+        let start = ui.add_enabled(self.confirm_restart, egui::Button::new("Start Bootstrap"));
+        self.trace_control(ui, &start, "start-bootstrap");
+        if start.clicked() {
+            self.session = Session::bootstrap().unwrap();
+            self.reset_session_view();
+            if self.qa_trace { eprintln!("qa-bootstrap-start: {}", self.day); }
+        }
+        if ui.add_enabled(self.confirm_restart, egui::Button::new("Start Sandbox")).clicked() {
+            self.session = Session::new(1_000_000, 42, PowerRegion::Standard).unwrap();
+            self.session.apply(Command::Allocate(50)).unwrap();
+            self.session.apply(Command::Buy(Hardware::Balanced, 2)).unwrap();
+            self.reset_session_view();
+        }
+    }
+
+    fn reset_session_view(&mut self) {
+        self.day = 0;
+        self.allocation = self.session.allocation();
+        self.confirm_restart = false;
+        self.notice.clear();
     }
 
     fn operations(&mut self, ui: &mut egui::Ui) {
@@ -342,8 +386,9 @@ impl eframe::App for Dashboard {
             ui.horizontal_wrapped(|ui| {
                 ui.heading("COMPUTE ECONOMY");
                 ui.separator();
-                ui.label(format!("DAY {:03}", self.day));
-                    let advance = ui.add_enabled(!self.session.world().firms()[0].insolvent(), egui::Button::new("Advance day"));
+                ui.label(format!("DAY {:03} · {:?}", self.day, self.session.mode()));
+                if self.session.outcome() != Outcome::Active { ui.strong(format!("Mission: {:?}", self.session.outcome())); }
+                    let advance = ui.add_enabled(!self.session.world().firms()[0].insolvent() && self.session.outcome() == Outcome::Active, egui::Button::new("Advance day"));
                     self.trace_control(ui, &advance, "advance");
                     if advance.clicked() {
                         advance.request_focus();
@@ -365,7 +410,7 @@ impl eframe::App for Dashboard {
                 let save = ui.button("Save");
                 self.trace_control(ui, &save, "save");
                 if save.clicked() {
-                    self.notice = match self.save() {
+                    self.notice = match self.save_session() {
                         Ok(()) => {
                             if self.qa_trace { eprintln!("qa-save: {}", self.day); }
                             format!("Saved day {} to {}", self.day, self.save_path.display())
@@ -400,7 +445,7 @@ impl eframe::App for Dashboard {
         });
         egui::TopBottomPanel::top("navigation").show(ctx, |ui| {
             ui.horizontal_wrapped(|ui| {
-                for page in [Page::Overview, Page::Operations, Page::Markets, Page::Finance, Page::Companies, Page::News] {
+                for page in [Page::Overview, Page::Mission, Page::Operations, Page::Markets, Page::Finance, Page::Companies, Page::News] {
                     let response = ui.selectable_value(&mut self.page, page, format!("{page:?}"));
                     self.trace_control(ui, &response, &format!("page-{page:?}"));
                 }
@@ -410,6 +455,7 @@ impl eframe::App for Dashboard {
         egui::CentralPanel::default().show(ctx, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
                 match self.page {
+                    Page::Mission => { self.mission(ui); return; }
                     Page::Operations => { self.operations(ui); return; }
                     Page::Markets => { self.markets(ui); return; }
                     Page::Finance => { self.finance(ui); return; }

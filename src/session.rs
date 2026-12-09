@@ -3,9 +3,22 @@ use crate::Error;
 use crate::economy::shared::{World, WorldReport};
 use crate::economy::{Hardware, PowerRegion};
 
-const VERSION: &str = "CE-JOURNAL-1";
+const VERSION: &str = "CE-JOURNAL-2";
 const MAX_COMMANDS: usize = 100_000;
 const MAX_BYTES: usize = 4_000_000;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    Sandbox,
+    Bootstrap,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outcome {
+    Active,
+    Won,
+    Lost,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Command {
@@ -29,6 +42,7 @@ pub enum SaveError {
     UnsupportedVersion,
     ChecksumMismatch,
     Limit,
+    ScenarioComplete,
     Economy(Error),
 }
 
@@ -40,6 +54,9 @@ impl From<Error> for SaveError {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Session {
+    mode: Mode,
+    margins: std::collections::VecDeque<i128>,
+    outcome: Outcome,
     capital: i64,
     seed: u64,
     region: PowerRegion,
@@ -52,6 +69,9 @@ pub struct Session {
 impl Session {
     pub fn new(capital: i64, seed: u64, region: PowerRegion) -> Result<Self, SaveError> {
         Ok(Self {
+            mode: Mode::Sandbox,
+            margins: Default::default(),
+            outcome: Outcome::Active,
             capital,
             seed,
             region,
@@ -60,6 +80,28 @@ impl Session {
             last: None,
             history: std::collections::VecDeque::from([(0, capital)]),
         })
+    }
+
+    pub fn bootstrap() -> Result<Self, SaveError> {
+        let mut session = Self::new(1_000_000, 42, PowerRegion::LowCost)?;
+        session.mode = Mode::Bootstrap;
+        Ok(session)
+    }
+
+    pub fn mode(&self) -> Mode {
+        self.mode
+    }
+
+    pub fn outcome(&self) -> Outcome {
+        self.outcome
+    }
+
+    pub fn operating_margin(&self) -> i128 {
+        self.margins.iter().sum()
+    }
+
+    pub fn margin_days(&self) -> usize {
+        self.margins.len()
     }
 
     pub fn world(&self) -> &World {
@@ -90,6 +132,9 @@ impl Session {
     }
 
     pub fn apply(&mut self, command: Command) -> Result<(), SaveError> {
+        if self.outcome != Outcome::Active {
+            return Err(SaveError::ScenarioComplete);
+        }
         if self.journal.len() >= MAX_COMMANDS {
             return Err(SaveError::Limit);
         }
@@ -118,6 +163,34 @@ impl Session {
                 if self.history.len() > 31 {
                     self.history.pop_front();
                 }
+                if let Some(r) = report.settlements[0] {
+                    let margin = i128::from(r.mining_revenue)
+                        + i128::from(r.inference_revenue)
+                        + i128::from(r.agent_revenue)
+                        - i128::from(r.energy_cost)
+                        - i128::from(r.agent_cost)
+                        - i128::from(r.interest_cost)
+                        - i128::from(r.depreciation);
+                    self.margins.push_back(margin);
+                    if self.margins.len() > 7 {
+                        self.margins.pop_front();
+                    }
+                }
+                if self.mode == Mode::Bootstrap {
+                    let firm = &self.world.firms()[0];
+                    self.outcome = if firm.insolvent() {
+                        Outcome::Lost
+                    } else if self.margins.len() == 7
+                        && self.operating_margin() > 0
+                        && firm.capacity()? >= 60
+                    {
+                        Outcome::Won
+                    } else if report.day >= 30 {
+                        Outcome::Lost
+                    } else {
+                        Outcome::Active
+                    };
+                }
                 self.last = Some(report);
             }
         }
@@ -131,10 +204,14 @@ impl Session {
     pub fn encode(&self) -> String {
         use std::fmt::Write;
         let mut body = format!(
-            "{VERSION}\n{} {} {}\n",
+            "{VERSION}\n{} {} {} {}\n",
             self.capital,
             self.seed,
-            region_name(self.region)
+            region_name(self.region),
+            match self.mode {
+                Mode::Sandbox => "sandbox",
+                Mode::Bootstrap => "bootstrap",
+            }
         );
         for command in &self.journal {
             writeln!(&mut body, "{}", command_line(*command)).expect("string write");
@@ -159,15 +236,20 @@ impl Session {
             return Err(SaveError::ChecksumMismatch);
         }
         let mut lines = body.lines();
-        if lines.next() != Some(VERSION) {
+        let version = lines.next().ok_or(SaveError::InvalidFormat)?;
+        if version != VERSION && version != "CE-JOURNAL-1" {
             return Err(SaveError::UnsupportedVersion);
         }
         let header = lines.next().ok_or(SaveError::InvalidFormat)?;
         let fields: Vec<_> = header.split_ascii_whitespace().collect();
-        let [capital, seed, region] = fields.as_slice() else {
-            return Err(SaveError::InvalidFormat);
+        let mut session = match (version, fields.as_slice()) {
+            ("CE-JOURNAL-1", [capital, seed, region])
+            | (VERSION, [capital, seed, region, "sandbox"]) => {
+                Self::new(number(capital)?, number(seed)?, parse_region(region)?)?
+            }
+            (VERSION, ["1000000", "42", "low", "bootstrap"]) => Self::bootstrap()?,
+            _ => return Err(SaveError::InvalidFormat),
         };
-        let mut session = Self::new(number(capital)?, number(seed)?, parse_region(region)?)?;
         for line in lines {
             session.apply(parse_command(line)?)?;
         }
@@ -290,6 +372,47 @@ mod tests {
             session.apply(Command::Advance).unwrap();
             assert_eq!(restored, session);
         }
+    }
+
+    #[test]
+    fn bootstrap_can_win_and_replay_terminal_outcome() {
+        let mut session = Session::bootstrap().unwrap();
+        session.apply(Command::Buy(Hardware::Efficient, 1)).unwrap();
+        session.apply(Command::Agents(10)).unwrap();
+        // Reachability test: choose the best next settlement among allocations.
+        // This is an offline test oracle, not an in-game player advantage.
+        for _ in 0..30 {
+            let best = (0..=100)
+                .step_by(10)
+                .map(|percent| {
+                    let mut candidate = session.clone();
+                    candidate.apply(Command::Allocate(percent)).unwrap();
+                    candidate.apply(Command::Advance).unwrap();
+                    candidate
+                })
+                .max_by_key(|candidate| candidate.operating_margin())
+                .unwrap();
+            session = best;
+            if session.outcome() != Outcome::Active {
+                break;
+            }
+        }
+        assert_eq!(session.outcome(), Outcome::Won);
+        assert_eq!(Session::decode(&session.encode()).unwrap(), session);
+        assert_eq!(
+            session.apply(Command::Advance),
+            Err(SaveError::ScenarioComplete)
+        );
+    }
+
+    #[test]
+    fn bootstrap_fails_at_deadline_without_hardware() {
+        let mut session = Session::bootstrap().unwrap();
+        for _ in 0..30 {
+            session.apply(Command::Advance).unwrap();
+        }
+        assert_eq!(session.outcome(), Outcome::Lost);
+        assert_eq!(Session::decode(&session.encode()).unwrap(), session);
     }
 
     #[test]
