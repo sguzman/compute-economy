@@ -17,3 +17,6 @@ Inspected shock/consolidation outcome captures show functional objective data bu
 
 ## V01 implementation submitted
 Native custom Control component, painted segmented meters, all main action/selection routing, responsive mission status/launcher and scenario-specific guide. Existing sliders/checkbox/density popup remain pending. Preserve actual native QA interactions and inspect rendered screenshots before accepting. No economy change.
+
+## V01 verification / V02
+V01 core 48404933552/UI 48404933682 passed, native wins day7/30/89. Screens inspected: small Mission clipped horizontally; toolbar density clipped; large outcome remains sparse. V02 responsive width cap/stacking, compact toolbar, custom faders, toggles, numeric step controls and direct density segments submitted. Exact numeric input stays native for reliable text editing. Keyboard/mouse behavior and captures not yet verified. No production visual acceptance.

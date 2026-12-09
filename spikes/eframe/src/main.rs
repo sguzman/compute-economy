@@ -244,17 +244,24 @@ impl Dashboard {
             Mode::MarketShock => ("CAMPAIGN / 02", "Survive the market shock", "40 days · energy surge, weaker coin prices and AI demand"),
             Mode::Consolidation => ("CAMPAIGN / 03", "Build a sustainable group", "180 days · acquire a competitor and recover the investment"),
         };
-        ui.set_max_width(1200.0);
+        let content_width = ui.available_width().min(ui.clip_rect().width()).min(1200.0);
+        ui.set_max_width(content_width);
         self.section(ui, tag, title, briefing);
-        if ui.available_width() >= 920.0 {
+        if content_width >= 1080.0 {
             ui.columns(2, |cols| {
                 self.mission_status(&mut cols[0]);
                 self.scenario_launcher(&mut cols[1]);
             });
         } else {
-            self.mission_status(ui);
-            ui.add_space(8.0);
-            self.scenario_launcher(ui);
+            if mode == Mode::Sandbox {
+                self.scenario_launcher(ui);
+                ui.add_space(8.0);
+                self.mission_status(ui);
+            } else {
+                self.mission_status(ui);
+                ui.add_space(8.0);
+                self.scenario_launcher(ui);
+            }
         }
     }
 
@@ -350,7 +357,8 @@ impl Dashboard {
         let p = self.prefs.theme.palette();
         ui.heading("Start an operation");
         ui.small(format!("Active rules: {}. New games use the calibrated economy.", self.session.ruleset().label()));
-        let confirm = ui.checkbox(&mut self.confirm_restart, "Replace current session (unsaved progress discarded)");
+        let confirm = controls::toggle(ui, &mut self.confirm_restart, "Replace session");
+        ui.small("Unsaved progress will be discarded.");
         self.trace_control(ui, &confirm, "confirm-restart");
         if confirm.changed() && self.confirm_restart { self.set_speed(Speed::Paused); }
         let mut selected = None;
@@ -445,7 +453,7 @@ impl Dashboard {
             }
             cols[1].heading("AI service upgrades");
             cols[1].label(egui::RichText::new(format!("{slots} active slots")).size(22.0).color(color(p.accent)));
-            let agent_slider = cols[1].add_enabled(enabled, egui::Slider::new(&mut slots, 0..=20).text("Slots"));
+            let agent_slider = cols[1].add_enabled(enabled, controls::Fader::new(&mut slots, 20, ""));
             self.trace_control(&cols[1], &agent_slider, "agent-slider");
             if agent_slider.changed() {
                 self.notice = match self.session.apply(Command::Agents(slots)) {
@@ -548,7 +556,7 @@ impl Dashboard {
             cols[0].label(egui::RichText::new(format!("{coins} coins")).size(26.0).strong());
             cols[0].label(format!("Market value {} · Cost basis {}", money(market_value), money(book.into())));
             cols[0].label(format!("Unrealized change {}", money(market_value - i128::from(book))));
-            if cols[0].add_enabled(enabled, egui::Checkbox::new(&mut retain, "Retain mined coins")).changed() {
+            if cols[0].add_enabled_ui(enabled, |ui| controls::toggle(ui, &mut retain, "Retain mined coins")).inner.changed() {
                 self.notice = match self.session.apply(Command::Retain(retain)) {
                     Ok(()) => if retain { "Mining rewards retained as coin inventory".into() } else { "Mining rewards automatically sold".into() },
                     Err(err) => format!("{err:?}"),
@@ -557,7 +565,7 @@ impl Dashboard {
             cols[0].small("Retained coins do not pay electricity bills until sold.");
             cols[1].heading("Exchange order");
             cols[1].label(format!("Available supply {supply} · Quote {}", money(price.into())));
-            cols[1].add(egui::DragValue::new(&mut self.trade_quantity).range(1..=1_000_000).prefix("Quantity "));
+            controls::stepper(&mut cols[1], &mut self.trade_quantity, 1_000_000, 10, "ORDER QUANTITY");
             let n = self.trade_quantity;
             let value = i128::from(n) * i128::from(price);
             cols[1].label(format!("Order value {}", money(value)));
@@ -609,7 +617,7 @@ impl Dashboard {
             controls::meter(&mut cols[1], a.debt() as f32 / limit.max(1) as f32, format!("Credit utilization {:.0}%", 100.0 * a.debt() as f32 / limit.max(1) as f32));
             cols[1].label(format!("Undrawn credit {}", money(available.into())));
             cols[1].label(format!("Current daily interest {}", money(i128::from((a.debt() + 1999) / 2000))));
-            cols[1].add(egui::DragValue::new(&mut self.loan_dollars).range(1..=25_000).prefix("$").suffix(" order"));
+            controls::stepper(&mut cols[1], &mut self.loan_dollars, 25_000, 100, "ORDER AMOUNT / USD");
             let amount = self.loan_dollars * 100;
             let borrow = cols[1].add_enabled(enabled && available >= amount, Control::new(format!("Borrow {}", money(amount.into()))));
             self.trace_control(&cols[1], &borrow, "borrow");
@@ -886,7 +894,7 @@ impl Dashboard {
                         ui.strong(format!("Mine {}%", self.allocation));
                         ui.strong(format!("AI {}%", 100 - self.allocation));
                     });
-                    if cols[1].add_enabled(enabled, egui::Slider::new(&mut self.allocation, 0..=100).suffix("%")).changed() {
+                    if cols[1].add_enabled(enabled, controls::Fader::new(&mut self.allocation, 100, "%")).changed() {
                         if let Err(err) = self.session.apply(Command::Allocate(self.allocation)) {
                             self.allocation = self.session.allocation();
                             self.notice = format!("{err:?}");
@@ -983,7 +991,7 @@ impl eframe::App for Dashboard {
         self.tick(ctx);
         egui::TopBottomPanel::top("toolbar").show(ctx, |ui| {
             ui.horizontal_wrapped(|ui| {
-                ui.heading("COMPUTE ECONOMY");
+                ui.label(egui::RichText::new(if ui.available_width() < 1050.0 { "CE" } else { "COMPUTE ECONOMY" }).size(21.0).strong());
                 ui.separator();
                 ui.label(format!("DAY {:03} · {:?}", self.day, self.session.mode()));
                 if self.session.outcome() != Outcome::Active { ui.strong(format!("Mission: {:?}", self.session.outcome())); }
@@ -1036,13 +1044,9 @@ impl eframe::App for Dashboard {
                 ui.separator();
                 controls::select(ui, &mut self.prefs.theme, Theme::Dark, "Dark");
                 controls::select(ui, &mut self.prefs.theme, Theme::Light, "Light");
-                egui::ComboBox::from_id_salt("density")
-                    .selected_text(format!("{:?}", self.prefs.density))
-                    .show_ui(ui, |ui| {
-                        controls::select(ui, &mut self.prefs.density, Density::Comfortable, "Comfortable");
-                        controls::select(ui, &mut self.prefs.density, Density::Standard, "Standard");
-                        controls::select(ui, &mut self.prefs.density, Density::Compact, "Compact");
-                    });
+                for (density, label) in [(Density::Compact, "C"), (Density::Standard, "S"), (Density::Comfortable, "L")] {
+                    controls::select(ui, &mut self.prefs.density, density, label).on_hover_text(format!("{density:?} density"));
+                }
             });
         });
         egui::TopBottomPanel::top("navigation").show(ctx, |ui| {

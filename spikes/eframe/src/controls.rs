@@ -145,3 +145,96 @@ pub fn meter(ui: &mut egui::Ui, fraction: f32, label: impl Into<String>) {
         }
     }
 }
+
+/// Integer fader with mouse drag/click and keyboard arrow adjustment.
+/// The numeric value is drawn beside the track, not over the thumb.
+pub struct Fader<'a> {
+    value: &'a mut u8,
+    max: u8,
+    label: &'a str,
+}
+
+impl<'a> Fader<'a> {
+    pub fn new(value: &'a mut u8, max: u8, label: &'a str) -> Self {
+        Self { value, max, label }
+    }
+}
+
+impl egui::Widget for Fader<'_> {
+    fn ui(self, ui: &mut egui::Ui) -> egui::Response {
+        let p = palette(ui);
+        let enabled = ui.is_enabled();
+        let width = ui.available_width().clamp(100.0, 280.0);
+        let (rect, mut response) = ui.allocate_exact_size(
+            egui::vec2(width, ui.spacing().interact_size.y.max(28.0)),
+            egui::Sense::click_and_drag(),
+        );
+        let track = egui::Rect::from_min_max(
+            egui::pos2(rect.left() + 8.0, rect.center().y - 3.0),
+            egui::pos2(rect.right() - 62.0, rect.center().y + 3.0),
+        );
+        let before = *self.value;
+        if enabled {
+            if (response.dragged() || response.clicked())
+                && let Some(pos) = response.interact_pointer_pos()
+            {
+                *self.value = (((pos.x - track.left()) / track.width()).clamp(0.0, 1.0)
+                    * f32::from(self.max)).round() as u8;
+            }
+            if response.has_focus() {
+                if ui.input(|i| i.key_pressed(egui::Key::ArrowLeft)) {
+                    *self.value = self.value.saturating_sub(1);
+                }
+                if ui.input(|i| i.key_pressed(egui::Key::ArrowRight)) {
+                    *self.value = self.value.saturating_add(1).min(self.max);
+                }
+            }
+        }
+        if *self.value != before {
+            response.mark_changed();
+        }
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::WidgetType::Slider, enabled, self.label)
+        });
+        let painter = ui.painter();
+        let accent = rgb(p.accent);
+        let ink = if enabled { rgb(p.text) } else { rgb(p.secondary) };
+        painter.rect_filled(rect, 2, rgb(p.canvas));
+        painter.rect_stroke(rect, 2, egui::Stroke::new(1.0, if response.hovered() || response.has_focus() { accent } else { rgb(p.border) }), egui::StrokeKind::Inside);
+        painter.rect_filled(track, 1, rgb(p.border));
+        let x = track.left() + track.width() * f32::from(*self.value) / f32::from(self.max.max(1));
+        painter.rect_filled(egui::Rect::from_min_max(track.min, egui::pos2(x, track.bottom())), 1, accent);
+        for tick in 0..=4 {
+            let x = track.left() + track.width() * tick as f32 / 4.0;
+            painter.line_segment([egui::pos2(x, track.bottom() + 2.0), egui::pos2(x, track.bottom() + 5.0)], egui::Stroke::new(1.0, rgb(p.secondary)));
+        }
+        let thumb = egui::Rect::from_center_size(egui::pos2(x, track.center().y), egui::vec2(10.0, 18.0));
+        painter.rect_filled(thumb, 1, if enabled { accent } else { rgb(p.secondary) });
+        painter.line_segment([thumb.center_top() + egui::vec2(0.0, 3.0), thumb.center_bottom() - egui::vec2(0.0, 3.0)], egui::Stroke::new(1.0, rgb(p.canvas)));
+        painter.text(egui::pos2(rect.right() - 8.0, rect.center().y), egui::Align2::RIGHT_CENTER, format!("{:02}{}", *self.value, self.label), egui::FontId::monospace(14.0), ink);
+        response
+    }
+}
+
+pub fn toggle(ui: &mut egui::Ui, value: &mut bool, label: &str) -> egui::Response {
+    let mut response = ui.add(Control::new(format!("{}  {label}", if *value { "ON" } else { "OFF" })).selected(*value));
+    if response.clicked() {
+        *value = !*value;
+        response.mark_changed();
+    }
+    response
+}
+
+pub fn stepper(ui: &mut egui::Ui, value: &mut i64, max: i64, step: i64, label: &str) {
+    ui.label(egui::RichText::new(label).monospace().small());
+    ui.horizontal_wrapped(|ui| {
+        if ui.add_enabled(*value > 1, Control::new(format!("−{step}"))).clicked() {
+            *value = value.saturating_sub(step).max(1);
+        }
+        // Retain exact typed entry and drag adjustment in the center field.
+        ui.add(egui::DragValue::new(value).range(1..=max).speed(1.0));
+        if ui.add_enabled(*value < max, Control::new(format!("+{step}"))).clicked() {
+            *value = value.saturating_add(step).min(max);
+        }
+    });
+}
