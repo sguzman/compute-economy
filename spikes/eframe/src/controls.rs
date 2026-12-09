@@ -8,6 +8,8 @@ enum Kind {
     Action,
     Tab,
     Segment,
+    Primary,
+    Danger,
 }
 
 pub struct Control {
@@ -23,6 +25,16 @@ impl Control {
             kind: Kind::Action,
             selected: false,
         }
+    }
+
+    pub fn primary(mut self) -> Self {
+        self.kind = Kind::Primary;
+        self
+    }
+
+    pub fn danger(mut self) -> Self {
+        self.kind = Kind::Danger;
+        self
     }
 
     pub fn selected(mut self, selected: bool) -> Self {
@@ -68,11 +80,17 @@ impl egui::Widget for Control {
             egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, &self.label)
         });
         if ui.is_rect_visible(rect) {
-            let accent = rgb(p.accent);
+            let accent = if self.kind == Kind::Danger {
+                rgb(if ui.visuals().dark_mode { 0xffaa91 } else { 0x9d3627 })
+            } else {
+                rgb(p.accent)
+            };
             let border = rgb(p.border);
             let active = self.selected || response.is_pointer_button_down_on();
             let fill = if !enabled {
                 rgb(p.canvas)
+            } else if self.kind == Kind::Primary {
+                accent
             } else if active {
                 accent.gamma_multiply(0.22)
             } else if response.hovered() {
@@ -103,7 +121,13 @@ impl egui::Widget for Control {
                     egui::StrokeKind::Inside,
                 );
             }
-            let text_color = if enabled { rgb(p.text) } else { rgb(p.secondary).gamma_multiply(0.65) };
+            let text_color = if !enabled {
+                rgb(p.secondary)
+            } else if self.kind == Kind::Primary {
+                if ui.visuals().dark_mode { rgb(0x0c1017) } else { egui::Color32::WHITE }
+            } else {
+                rgb(p.text)
+            };
             painter.galley_with_override_text_color(rect.center() - galley.size() * 0.5, galley, text_color);
         }
         response
@@ -237,4 +261,33 @@ pub fn stepper(ui: &mut egui::Ui, value: &mut i64, max: i64, step: i64, label: &
             *value = value.saturating_add(step).min(max);
         }
     });
+}
+
+pub fn panel<R>(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let p = palette(ui);
+    egui::Frame::new()
+        .fill(rgb(p.panel))
+        .stroke(egui::Stroke::new(1.0, rgb(p.border)))
+        .inner_margin(egui::Margin::same(12))
+        .show(ui, body)
+        .inner
+}
+
+pub fn metric(ui: &mut egui::Ui, label: &str, value: impl Into<String>, detail: &str) {
+    let p = palette(ui);
+    ui.label(egui::RichText::new(label).monospace().small().color(rgb(p.secondary)));
+    ui.label(egui::RichText::new(value.into()).size(24.0).strong());
+    if !detail.is_empty() {
+        ui.label(egui::RichText::new(detail).small().color(rgb(p.secondary)));
+    }
+}
+
+pub fn signal(ui: &mut egui::Ui, label: impl Into<String>, good: bool) {
+    let color = match (ui.visuals().dark_mode, good) {
+        (true, true) => 0x82d9b1,
+        (true, false) => 0xffaa91,
+        (false, true) => 0x176b49,
+        (false, false) => 0xa83226,
+    };
+    ui.label(egui::RichText::new(label.into()).monospace().strong().color(rgb(color)));
 }

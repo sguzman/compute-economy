@@ -362,12 +362,13 @@ impl Dashboard {
         self.trace_control(ui, &confirm, "confirm-restart");
         if confirm.changed() && self.confirm_restart { self.set_speed(Speed::Paused); }
         let mut selected = None;
-        for (mode, index, title, terms, detail, trace, label) in [
+        let entries = [
             (Mode::Bootstrap, "01", "Bootstrap", "$10,000 · 30 days · empty facility", "Build your first profitable compute operation.", "start-bootstrap", "Start Bootstrap"),
             (Mode::MarketShock, "02", "Market Shock", "$3,000 · 40 days · 60 compute", "Survive an energy and revenue crisis.", "start-shock", "Start Market Shock"),
             (Mode::Consolidation, "03", "Consolidation", "$18,000 · 180 days · 60 compute", "Acquire a competitor and restore group equity.", "start-consolidation", "Start Consolidation"),
             (Mode::Sandbox, "∞", "Sandbox", "$10,000 · no deadline · 60 compute", "Explore the economy without mandatory objectives.", "start-sandbox", "Start Sandbox"),
-        ] {
+        ];
+        let mut render = |ui: &mut egui::Ui, (mode, index, title, terms, detail, trace, label): (Mode, &str, &str, &str, &str, &str, &str)| {
             egui::Frame::new().fill(color(p.panel)).stroke(egui::Stroke::new(1.0, color(p.border))).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
                 ui.set_min_width(ui.available_width());
                 ui.horizontal_wrapped(|ui| {
@@ -376,10 +377,23 @@ impl Dashboard {
                 });
                 ui.label(egui::RichText::new(terms).monospace().small().color(color(p.secondary)));
                 ui.label(detail);
-                let button = ui.add_enabled(self.confirm_restart, Control::new(label));
+                let button = ui.add_enabled(self.confirm_restart, Control::new(label).primary());
                 self.trace_control(ui, &button, trace);
                 if button.clicked() { selected = Some(mode); }
             });
+        };        };
+        if ui.available_width() >= 700.0 {
+            for pair in entries.chunks(2) {
+                ui.columns(2, |cols| {
+                    for (col, entry) in cols.iter_mut().zip(pair) {
+                        render(col, *entry);
+                    }
+                });
+            }
+        } else {
+            for entry in entries {
+                render(ui, entry);
+            }
         }
         if let Some(mode) = selected {
             self.session = match mode {
@@ -435,14 +449,14 @@ impl Dashboard {
             cols[0].heading("Grid connection");
             cols[0].label(format!("{:?} · {} / {} W installed", self.session.world().firms()[0].region(), watts, grid));
             controls::meter(&mut cols[0], watts as f32 / grid as f32, format!("Grid utilization {:.0}%", 100.0 * watts as f32 / grid as f32));
-            cols[0].label(format!("Current tariff {} / kWh", money(effective.into())));
+            controls::metric(&mut cols[0], "EFFECTIVE TARIFF", format!("{} / kWh", money(effective.into())), "Electricity billed at this rate");
             cols[0].label(format!("Spot {} · Fixed {} / kWh", money(spot.into()), money(i128::from(fixed))));
             if let Some(c) = contract {
-                cols[0].strong(format!("Contract active · {} days remaining", c.days_remaining));
+                controls::signal(&mut cols[0], format!("FIXED · {} DAYS LEFT", c.days_remaining), true);
             } else {
                 cols[0].small("Lock the price, not the electricity usage. A falling spot price can make the contract expensive.");
             }
-            let sign = cols[0].add_enabled(enabled && contract.is_none(), Control::new("Sign 30-day fixed tariff"));
+            let sign = cols[0].add_enabled(enabled && contract.is_none(), Control::new("Sign 30-day fixed tariff").primary());
             self.trace_control(&cols[0], &sign, "power-contract");
             if sign.clicked() {
                 self.notice = match self.session.apply(Command::Contract) {
@@ -452,7 +466,7 @@ impl Dashboard {
                 if self.qa_trace { eprintln!("qa-contract: {}", self.session.world().firms()[0].power_contract().is_some()); }
             }
             cols[1].heading("AI service upgrades");
-            cols[1].label(egui::RichText::new(format!("{slots} active slots")).size(22.0).color(color(p.accent)));
+            controls::metric(&mut cols[1], "ACTIVE SUBSCRIPTIONS", format!("{slots} / 20"), "Agent enhancement slots");
             let agent_slider = cols[1].add_enabled(enabled, controls::Fader::new(&mut slots, 20, ""));
             self.trace_control(&cols[1], &agent_slider, "agent-slider");
             if agent_slider.changed() {
@@ -493,7 +507,7 @@ impl Dashboard {
                     ui.strong(format!("{tier:?} × {}", inventory.count));
                     ui.label(format!("{} compute each · {} W", tier.capacity(), tier.watts()));
                     ui.label(format!("Book {} · Total resale {}", money(inventory.book_cents.into()), money(inventory.resale_cents.into())));
-                    if ui.add_enabled(enabled && inventory.count > 0, Control::new("Sell oldest")).clicked() {
+                    if ui.add_enabled(enabled && inventory.count > 0, Control::new("Sell oldest").danger()).clicked() {
                         let before = self.session.world().firms()[0].accounts().cash();
                         self.notice = match self.session.apply(Command::Sell(tier, 1)) {
                             Ok(()) => format!("Sold {tier:?} for {}", money(i128::from(self.session.world().firms()[0].accounts().cash() - before))),
@@ -512,11 +526,9 @@ impl Dashboard {
         let values: Vec<i64> = self.session.quotes().iter().map(|(_, market)| extract(*market)).collect();
         let first = values[0];
         let last = *values.last().unwrap();
-        ui.horizontal_wrapped(|ui| {
-            ui.strong(label);
-            ui.label(egui::RichText::new(money(last.into())).monospace().size(20.0));
-            ui.small(format!("Change {}", money(i128::from(last) - i128::from(first))));
-        });
+        controls::metric(ui, label, money(last.into()), "");
+        let change = i128::from(last) - i128::from(first);
+        ui.small(format!("Change {} · observed", money(change)));
         let (response, painter) = ui.allocate_painter(egui::vec2(ui.available_width().max(1.0), 72.0), egui::Sense::hover());
         let rect = response.rect.shrink(5.0);
         let lo = *values.iter().min().unwrap();
@@ -537,9 +549,9 @@ impl Dashboard {
     fn markets(&mut self, ui: &mut egui::Ui) {
         self.section(ui, "02 / MARKET DESK", "Compute & coin markets", "Review observed prices, manage holdings and decide whether to retain mining rewards.");
         ui.columns(3, |cols| {
-            self.quote_chart(&mut cols[0], "Coin / unit", |m| m.mining_cents_per_unit);
-            self.quote_chart(&mut cols[1], "Inference / job", |m| m.inference_cents_per_unit);
-            self.quote_chart(&mut cols[2], "Power / kWh", |m| m.power_cents_per_kwh);
+            controls::panel(&mut cols[0], |ui| self.quote_chart(ui, "COIN / UNIT", |m| m.mining_cents_per_unit));
+            controls::panel(&mut cols[1], |ui| self.quote_chart(ui, "AI / JOB", |m| m.inference_cents_per_unit));
+            controls::panel(&mut cols[2], |ui| self.quote_chart(ui, "POWER / KWH", |m| m.power_cents_per_kwh));
         });
         ui.separator();
         let firm = &self.session.world().firms()[0];
@@ -553,9 +565,9 @@ impl Dashboard {
         let supply = self.session.world().exchange_coins();
         ui.columns(2, |cols| {
             cols[0].heading("Portfolio");
-            cols[0].label(egui::RichText::new(format!("{coins} coins")).size(26.0).strong());
+            controls::metric(&mut cols[0], "COIN INVENTORY", format!("{coins} coins"), "Held on the balance sheet");
             cols[0].label(format!("Market value {} · Cost basis {}", money(market_value), money(book.into())));
-            cols[0].label(format!("Unrealized change {}", money(market_value - i128::from(book))));
+            controls::signal(&mut cols[0], format!("UNREALIZED {}", money(market_value - i128::from(book))), market_value >= i128::from(book));
             if cols[0].add_enabled_ui(enabled, |ui| controls::toggle(ui, &mut retain, "Retain mined coins")).inner.changed() {
                 self.notice = match self.session.apply(Command::Retain(retain)) {
                     Ok(()) => if retain { "Mining rewards retained as coin inventory".into() } else { "Mining rewards automatically sold".into() },
@@ -574,7 +586,8 @@ impl Dashboard {
                     ("Buy", Command::BuyCoins(n), n <= supply && value <= i128::from(cash)),
                     ("Sell", Command::SellCoins(n), n <= coins),
                 ] {
-                    let order = ui.add_enabled(enabled && valid, Control::new(label));
+                    let control = if label == "Buy" { Control::new(label).primary() } else { Control::new(label).danger() };
+                    let order = ui.add_enabled(enabled && valid, control);
                     self.trace_control(ui, &order, &format!("coin-{label}"));
                     if order.clicked() {
                         self.notice = match self.session.apply(command) {
@@ -609,17 +622,17 @@ impl Dashboard {
                     ui.label(label); ui.monospace(money(value)); ui.end_row();
                 }
             });
-            cols[0].strong(format!("Group equity {}", money(self.session.world().group_net_assets())));
-            cols[0].label(format!("Parent earnings {}", money(a.profit())));
+            controls::metric(&mut cols[0], "GROUP EQUITY", money(self.session.world().group_net_assets()), "Consolidated book value");
+            controls::signal(&mut cols[0], format!("PARENT EARNINGS {}", money(a.profit())), a.profit() >= 0);
             self.cash_chart(&mut cols[0]);
             cols[1].heading("Credit facility");
             cols[1].label(format!("Principal {} / {}", money(a.debt().into()), money(limit.into())));
             controls::meter(&mut cols[1], a.debt() as f32 / limit.max(1) as f32, format!("Credit utilization {:.0}%", 100.0 * a.debt() as f32 / limit.max(1) as f32));
-            cols[1].label(format!("Undrawn credit {}", money(available.into())));
+            controls::metric(&mut cols[1], "UNDRAWN CREDIT", money(available.into()), "Available principal");
             cols[1].label(format!("Current daily interest {}", money(i128::from((a.debt() + 1999) / 2000))));
             controls::stepper(&mut cols[1], &mut self.loan_dollars, 25_000, 100, "ORDER AMOUNT / USD");
             let amount = self.loan_dollars * 100;
-            let borrow = cols[1].add_enabled(enabled && available >= amount, Control::new(format!("Borrow {}", money(amount.into()))));
+            let borrow = cols[1].add_enabled(enabled && available >= amount, Control::new(format!("Borrow {}", money(amount.into()))).primary());
             self.trace_control(&cols[1], &borrow, "borrow");
             if borrow.clicked() {
                 self.notice = match self.session.apply(Command::Borrow(amount)) {
@@ -629,7 +642,7 @@ impl Dashboard {
                 if self.qa_trace { eprintln!("qa-debt: {}", self.session.world().firms()[0].accounts().debt()); }
             }
             let payment = a.debt().min(a.cash()).min(amount);
-            let repay = cols[1].add_enabled(enabled && payment > 0, Control::new(format!("Repay {}", money(payment.into()))));
+            let repay = cols[1].add_enabled(enabled && payment > 0, Control::new(format!("Repay {}", money(payment.into()))).danger());
             self.trace_control(&cols[1], &repay, "repay");
             if repay.clicked() {
                 self.notice = match self.session.apply(Command::Repay(payment)) {
@@ -663,15 +676,22 @@ impl Dashboard {
                     ui.label(egui::RichText::new(status).monospace().small().color(color(p.accent)));
                 });
                 ui.small(policy);
-                ui.label(format!("{capacity} compute · Cash {} · Earnings {}", money(balance.into()), money(earnings)));
+                ui.columns(3, |cols| {
+                    controls::metric(&mut cols[0], "COMPUTE", capacity.to_string(), "Installed capacity");
+                    controls::metric(&mut cols[1], "CASH", money(balance.into()), "Available liquidity");
+                    controls::metric(&mut cols[2], "EARNINGS", money(earnings), "Cumulative");
+                });
                 if let Some(price) = price {
                     if !owned {
-                        ui.label(format!("Indicative purchase price {}", money(price.into())));
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(egui::RichText::new("ACQUISITION PRICE").monospace().small().color(color(p.secondary)));
+                            ui.strong(money(price.into()));
+                        });
                         if self.acquisition_target == Some(index) {
                             ui.label(format!("Post-purchase parent cash {}", money(i128::from(cash) - i128::from(price))));
                             ui.small("Subsidiary keeps its own assets and obligations. Half of positive daily cash surplus may be distributed, subject to reserve.");
                             ui.horizontal_wrapped(|ui| {
-                                let confirm = ui.add_enabled(enabled, Control::new("Confirm acquisition"));
+                                let confirm = ui.add_enabled(enabled, Control::new("Confirm acquisition").danger());
                                 self.trace_control(ui, &confirm, &format!("confirm-acquire-{index}"));
                                 if confirm.clicked() {
                                     self.notice = match self.session.apply(Command::Acquire(index)) {
@@ -693,7 +713,7 @@ impl Dashboard {
                                 self.acquisition_target = Some(index);
                             }
                         }
-                        if price > cash { ui.small(format!("Additional cash needed: {}", money(i128::from(price - cash)))); }
+                        if price > cash { controls::signal(ui, format!("FUNDING GAP {}", money(i128::from(price - cash))), false); }
                     } else if let Some(report) = self.session.last() {
                         ui.label(format!("Last dividend: {}", money(report.dividends[index].into())));
                     }
@@ -726,9 +746,12 @@ impl Dashboard {
             visible += 1;
             egui::Frame::new().fill(color(p.panel)).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
                 ui.set_min_width(ui.available_width());
-                ui.label(egui::RichText::new(format!("DAY {:03} / {tag}", item.day)).monospace().small().color(color(p.accent)));
-                ui.strong(headline);
-                ui.small(detail);
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(egui::RichText::new(format!("{:03}", item.day)).monospace().size(23.0).strong().color(color(p.accent)));
+                    ui.label(egui::RichText::new(tag).monospace().small().color(color(p.secondary)));
+                });
+                ui.label(egui::RichText::new(headline).size(18.0).strong());
+                ui.label(detail);
             });
         }
         if visible == 0 {
@@ -828,7 +851,7 @@ impl Dashboard {
                 let fits = firm.installed_watts().unwrap_or(i64::MAX).saturating_add(tier.watts()) <= firm.region().grid_limit_watts();
                 let price = firm.purchase_price(tier);
                 let affordable = firm.accounts().cash() >= price;
-                let purchase = ui.add_enabled(enabled && fits && affordable, Control::new(format!("Install {}", money(price.into()))));
+                let purchase = ui.add_enabled(enabled && fits && affordable, Control::new(format!("Install {}", money(price.into()))).primary());
                 if tier == Hardware::Efficient { self.trace_control(ui, &purchase, "purchase-efficient"); }
                 if purchase.clicked() {
                     let old = firm.capacity().unwrap_or(0);
@@ -858,6 +881,12 @@ impl Dashboard {
             ui.label(egui::RichText::new("HEADQUARTERS").monospace().small().color(color(p.accent)));
             ui.label(egui::RichText::new(format!("REGION / {:?}", self.session.world().firms()[0].region())).monospace().small().weak());
         });
+        ui.columns(3, |cols| {
+            controls::metric(&mut cols[0], "LIQUID CASH", money(view.cash.into()), "Available to deploy");
+            controls::metric(&mut cols[1], "GROUP EQUITY", money(self.session.world().group_net_assets()), "Consolidated book value");
+            controls::metric(&mut cols[2], "PARENT EARNINGS", money(view.profit), "Cumulative net result");
+        });
+        ui.add_space(4.0);
         egui::Frame::new()
             .fill(color(p.panel))
             .stroke(egui::Stroke::new(1.0, color(p.border)))
@@ -882,12 +911,7 @@ impl Dashboard {
                     });
                     controls::meter(&mut cols[0], view.capacity as f32 / next as f32, if view.capacity >= 120 { "Expanded facility".into() } else { format!("Next facility stage: {next} compute") });
                     cols[1].label(egui::RichText::new("OPERATING PLAN").monospace().small().color(color(p.accent)));
-                    cols[1].horizontal_wrapped(|ui| {
-                        ui.label(egui::RichText::new(money(view.cash.into())).size(24.0).strong());
-                        ui.small("available cash");
-                    });
-                    cols[1].label(format!("Group equity {} · Parent profit {}", money(self.session.world().group_net_assets()), money(view.profit)));
-                    cols[1].separator();
+                    cols[1].heading("Dispatch workloads");
                     cols[1].label(format!("Mining {} / coin · AI {} / job", money(view.mining_quote.into()), money(view.inference_quote.into())));
                     cols[1].label(format!("Power {} / kWh · Shared AI demand {}", money(self.session.world().firms()[0].effective_power_tariff().into()), view.inference_demand));
                     cols[1].horizontal_wrapped(|ui| {
@@ -925,7 +949,7 @@ impl Dashboard {
                         if let Ok(plan) = OperatingPlan::estimate(self.session.world(), self.allocation) {
                             cols[1].separator();
                             cols[1].label(egui::RichText::new("NEXT CLOSE / ESTIMATE").monospace().color(color(p.accent)));
-                            cols[1].label(egui::RichText::new(money(plan.expected_earnings)).size(22.0).strong());
+                            controls::signal(&mut cols[1], money(plan.expected_earnings), plan.expected_earnings >= 0);
                             cols[1].small(format!("Revenue {} · Costs {}", money(plan.expected_revenue), money(plan.expense)));
                             cols[1].label(format!("{} coins · {} AI jobs", plan.coin_rewards, plan.inference_jobs));
                             cols[1].small("Current quotes and rival policies; agent earnings use expected reliability. Not guaranteed cash income.");
@@ -995,7 +1019,7 @@ impl eframe::App for Dashboard {
                 ui.separator();
                 ui.label(format!("DAY {:03} · {:?}", self.day, self.session.mode()));
                 if self.session.outcome() != Outcome::Active { ui.strong(format!("Mission: {:?}", self.session.outcome())); }
-                let advance = ui.add_enabled(self.can_advance(), Control::new("Step day"));
+                let advance = ui.add_enabled(self.can_advance(), Control::new("Step day").primary());
                 self.trace_control(ui, &advance, "advance");
                 if advance.clicked() {
                     advance.request_focus();

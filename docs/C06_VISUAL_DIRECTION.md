@@ -20,3 +20,6 @@ Native custom Control component, painted segmented meters, all main action/selec
 
 ## V01 verification / V02
 V01 core 48404933552/UI 48404933682 passed, native wins day7/30/89. Screens inspected: small Mission clipped horizontally; toolbar density clipped; large outcome remains sparse. V02 responsive width cap/stacking, compact toolbar, custom faders, toggles, numeric step controls and direct density segments submitted. Exact numeric input stays native for reliable text editing. Keyboard/mouse behavior and captures not yet verified. No production visual acceptance.
+
+## V02 accepted functionally / V03 submitted
+V02 core 48406226827/UI 48406226995 passed; native wins 7/30/89. Inspected all seven small screenshots: clipping corrected, controls visible; still requires visual differentiation. V03 adds primary/danger actions, structured metric hierarchy, HQ summary, compact mission cards, quote panels, rival metrics and news typography. No gameplay changes. Verification and owner approval pending. Explicit fader/stepper keyboard and pointer testing still outstanding.
