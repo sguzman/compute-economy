@@ -1,12 +1,13 @@
-use compute_economy::economy::{Business, DailyReport, Hardware};
+use compute_economy::economy::{Hardware, PowerRegion};
+use compute_economy::economy::shared::{World, WorldReport};
 use compute_economy::presentation::{Density, Overview, Preferences, Theme, money};
 use eframe::egui;
 
 struct Dashboard {
-    firm: Business,
+    world: World,
     prefs: Preferences,
     allocation: u8,
-    last: Option<DailyReport>,
+    last: Option<WorldReport>,
     day: u64,
     notice: String,
     applied: Option<Preferences>,
@@ -24,19 +25,19 @@ impl Dashboard {
         let args: Vec<String> = std::env::args().collect();
         let theme = if args.iter().any(|a| a == "--light") { Theme::Light } else { Theme::Dark };
         let density = if args.iter().any(|a| a == "--compact") { Density::Compact } else if args.iter().any(|a| a == "--comfortable") { Density::Comfortable } else { Density::Standard };
-        let mut firm = Business::new(1_000_000, 42).unwrap();
+        let mut world = World::new(1_000_000, 42, PowerRegion::Standard).unwrap();
         // QA fixtures use real purchases, not a forced presentation stage.
         if args.iter().any(|a| a == "--facility-empty") {
         } else if args.iter().any(|a| a == "--facility-compact") {
-            firm.buy(Hardware::Entry, 1).unwrap();
+            world.buy(Hardware::Entry, 1).unwrap();
         } else if args.iter().any(|a| a == "--facility-expanded") {
-            firm.buy(Hardware::Efficient, 2).unwrap();
+            world.buy(Hardware::Efficient, 2).unwrap();
         } else {
-            firm.buy(Hardware::Balanced, 2).unwrap();
+            world.buy(Hardware::Balanced, 2).unwrap();
         }
-        let cash_history = std::collections::VecDeque::from([(0, firm.accounts().cash())]);
+        let cash_history = std::collections::VecDeque::from([(0, world.firms()[0].accounts().cash())]);
         Self {
-            firm,
+            world,
             prefs: Preferences { theme, density },
             allocation: 50,
             last: None,
@@ -151,14 +152,14 @@ impl eframe::App for Dashboard {
                 ui.heading("COMPUTE ECONOMY");
                 ui.separator();
                 ui.label(format!("DAY {:03}", self.day));
-                    let advance = ui.add_enabled(!self.firm.insolvent(), egui::Button::new("Advance day"));
+                    let advance = ui.add_enabled(!self.world.firms()[0].insolvent(), egui::Button::new("Advance day"));
                     self.trace_control(ui, &advance, "advance");
                     if advance.clicked() {
                         advance.request_focus();
-                        match self.firm.allocate(self.allocation).and_then(|_| self.firm.advance()) {
+                        match self.world.allocate(self.allocation).and_then(|_| self.world.advance()) {
                             Ok(report) => {
                                 self.day = report.day;
-                                self.cash_history.push_back((self.day, self.firm.accounts().cash()));
+                                self.cash_history.push_back((self.day, self.world.firms()[0].accounts().cash()));
                                 if self.cash_history.len() > 31 { self.cash_history.pop_front(); }
                                 if self.qa_trace { eprintln!("qa-cash-samples: {}", self.cash_history.len()); }
                                 if self.qa_trace { eprintln!("qa-day: {}", self.day); }
@@ -182,16 +183,16 @@ impl eframe::App for Dashboard {
         });
         egui::CentralPanel::default().show(ctx, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
-                let view = Overview::from_business(&self.firm).expect("valid firm");
+                let view = Overview::from_business(&self.world.firms()[0]).expect("valid firm");
                 ui.heading("Business overview");
                 ui.label(egui::RichText::new("Operations / Daily settlement").weak());
                 let p = self.prefs.theme.palette();
                 let texture = self.facility_texture(ctx, view.facility.asset_key());
                 ui.columns(3, |cols| {
                     for (col, (label, value)) in cols.iter_mut().zip([
-                        ("NET ASSETS", money(view.net_assets)),
+                        ("GROUP NET ASSETS", money(self.world.group_net_assets())),
                         ("LIQUID CAPITAL", money(view.cash.into())),
-                        ("OPERATING PROFIT", money(view.profit)),
+                        ("PARENT NET PROFIT", money(view.profit)),
                     ]) {
                         egui::Frame::new()
                             .fill(color(p.panel))
@@ -214,7 +215,7 @@ impl eframe::App for Dashboard {
                             cols[0].heading(view.facility.label());
                             cols[0].label(egui::RichText::new(format!("{}", view.capacity)).size(36.0).strong());
                             cols[0].label("Installed compute units");
-                            cols[0].label(format!("Equipment investment: {}", money(view.equipment.into())));
+                            cols[0].label(format!("Equipment book value: {}", money(view.equipment.into())));
                             cols[0].label(format!("Outstanding liabilities: {}", money(view.liabilities.into())));
                             self.cash_chart(&mut cols[0]);
                             if let Some(texture) = &texture {
@@ -236,9 +237,9 @@ impl eframe::App for Dashboard {
                 ui.columns(2, |cols| {
                     cols[0].heading("Market quotes");
                     cols[0].label(format!("Electricity: {} / kWh", money(view.energy_quote.into())));
-                    cols[0].label(format!("Mining: {} / unit", money(view.mining_quote.into())));
+                    cols[0].label(format!("Coin price: {} / coin", money(view.mining_quote.into())));
                     cols[0].label(format!("Inference: {} / unit", money(view.inference_quote.into())));
-                    cols[0].label(format!("Inference demand: {} units", view.inference_demand));
+                    cols[0].label(format!("Shared inference demand: {} units", view.inference_demand));
                     cols[1].heading("Compute allocation");
                     cols[1].label(format!("Capacity: {} units", view.capacity));
                     cols[1].add_enabled(!view.insolvent, egui::Slider::new(&mut self.allocation, 0..=100).text("Mining %"));
@@ -259,12 +260,12 @@ impl eframe::App for Dashboard {
                         ui.label(tier.capacity().to_string());
                         ui.label(format!("{} W", tier.watts()));
                         ui.label(money(tier.cost().into()));
-                        let purchase = ui.add_enabled(!view.insolvent && self.firm.accounts().cash() >= tier.cost(), egui::Button::new("Purchase"));
+                        let purchase = ui.add_enabled(!view.insolvent && self.world.firms()[0].accounts().cash() >= tier.cost(), egui::Button::new("Purchase"));
                         if matches!(tier, Hardware::Efficient) { self.trace_control(ui, &purchase, "purchase-efficient"); }
                         if purchase.clicked() {
-                            self.notice = match self.firm.buy(tier, 1) {
+                            self.notice = match self.world.buy(tier, 1) {
                                 Ok(()) => {
-                                    if self.qa_trace { eprintln!("qa-capacity: {}", self.firm.capacity().expect("valid capacity")); }
+                                    if self.qa_trace { eprintln!("qa-capacity: {}", self.world.firms()[0].capacity().expect("valid capacity")); }
                                     ctx.request_repaint();
                                     format!("Purchased {tier:?} equipment")
                                 },
@@ -276,14 +277,35 @@ impl eframe::App for Dashboard {
                 });
                 ui.separator();
                 ui.heading("Latest settlement");
-                if let Some(r) = self.last {
-                    ui.label(format!("Mining {} · Inference {} · Electricity {} · Unpaid {}", money(r.mining_revenue.into()), money(r.inference_revenue.into()), money(r.energy_cost.into()), money(r.unpaid.into())));
+                if let Some(report) = &self.last {
+                    if let Some(r) = report.settlements[0] {
+                        ui.label(format!("Mining {} · Inference {} · Electricity {} · Unpaid {}", money(r.mining_revenue.into()), money(r.inference_revenue.into()), money(r.energy_cost.into()), money(r.unpaid.into())));
+                        ui.label(format!("Depreciation {} · Agent income {} · Agent cost {} · Interest {}", money(r.depreciation.into()), money(r.agent_revenue.into()), money(r.agent_cost.into()), money(r.interest_cost.into())));
+                        ui.label(format!("Shared inference: {} / {} requested · Coins issued: {} / {} mining work", report.inference_served, report.inference_requested, report.coins_issued, report.mining_work));
+                    }
+                    if self.qa_trace { eprintln!("qa-world-settlements: {}", report.settlements.iter().flatten().count()); }
                 } else {
                     ui.label("Advance the first day to settle operations.");
                 }
-                if self.firm.insolvent() {
+                if self.world.firms()[0].insolvent() {
                     ui.label("Insolvent — operations halted.");
                 }
+                ui.separator();
+                ui.heading("Companies");
+                egui::Grid::new("company-summary").striped(true).show(ui, |ui| {
+                    ui.strong("Company");
+                    ui.strong("Cash");
+                    ui.strong("Compute");
+                    ui.strong("Status");
+                    ui.end_row();
+                    for (index, firm) in self.world.firms().iter().enumerate() {
+                        ui.label(["Your company", "Mining specialist", "Inference specialist", "Adaptive rival"][index]);
+                        ui.label(money(firm.accounts().cash().into()));
+                        ui.label(firm.capacity().expect("valid capacity").to_string());
+                        ui.label(if firm.insolvent() { "Insolvent" } else if self.world.owns(index) { "Owned" } else { "Independent" });
+                        ui.end_row();
+                    }
+                });
                 ui.label(&self.notice);
             });
         });
@@ -297,7 +319,7 @@ fn main() -> eframe::Result {
     let large = std::env::args().any(|arg| arg == "--large");
     let size: [f32; 2] = if large { [1920.0, 1080.0] } else { [1280.0, 720.0] };
     eframe::run_native(
-        "Compute Economy — renderer experiment",
+        "Compute Economy — integrated prototype",
         eframe::NativeOptions {
             viewport: egui::ViewportBuilder::default().with_inner_size(size),
             ..Default::default()

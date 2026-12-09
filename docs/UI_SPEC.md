@@ -2,3 +2,6 @@
 
 Approved Technical Modernism, dual themes, adjustable density. First prototype: overview with hardware purchase and compute allocation. Show known quote before advancing day; display actual settled mining/inference income, electricity cost, unpaid liabilities and cash after settlement. Use the same layout in both themes. No dummy actionable navigation in native spike: unimplemented destinations clearly marked. Eframe/Glow selected. Add a prominent facility illustration with a truthful capacity/ownership caption; retain functional financial controls and use a responsive layout. 
 Acceptance: compare both themes and three density presets, readable at 720p and 1080p, visible focus, no clipped critical values, theme/density settings separated from simulation. Native screenshot and input testing still outstanding. 
+
+## C04 integration boundary
+The native prototype now targets the shared World rather than isolated Business. Initial migration preserves C02 interaction fixtures while exposing real group equity, parent net profit, shared market quantities and a live company summary. This is a transitional functional layout, explicitly rejected for final visual quality by D05. Subsequent C04 screens must expose real hardware, energy, crypto, AI, finance, corporate and news commands; no placeholders represented as complete. C06 production redesign is mandatory.
