@@ -552,7 +552,8 @@ impl Business {
         updated.accounts.coin_book = add(updated.accounts.coin_book, retained_value)?;
         let depreciation = updated.assets.iter_mut().map(Asset::age).sum::<i64>();
         updated.accounts.equipment -= depreciation;
-        updated.accounts.expense = add(add(updated.accounts.expense, operating_bill)?, depreciation)?;
+        updated.accounts.expense =
+            add(add(updated.accounts.expense, operating_bill)?, depreciation)?;
         let available = add(updated.accounts.cash, revenue - retained_value)?;
         let payment = available.min(operating_bill);
         updated.accounts.cash = available - payment;
