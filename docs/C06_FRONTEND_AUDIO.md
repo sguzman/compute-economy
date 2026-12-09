@@ -27,3 +27,10 @@ Title direction: restrained minor/modal harmony, warm lo-fi keys, low sustained 
 Prefer original or clearly commercial-redistributable assets (CC0 or explicit permissive license; CC-BY with attribution when compatible). Verify exact source, author, license text and redistribution terms before bundling; no copyrighted track copying, unclear "royalty free" claims, streaming dependency, or paid asset without permission. Candidate sources and actual tracks are pending; do not treat procedural tone tests as subjective listening. Aim for seamless loops or composed transitions, not arbitrary repeated short clips. Current cue-only baseline remains until candidate review; music is absent in F01.
 
 Front-end and audio are parallel workstreams within C06; C07 remains gated on both plus remaining owner gameplay acceptance. No economy change approved.
+
+## F01 / A01 progress
+
+## C06F F01 early verification / C06A research
+bfa3ba3 UI run 48434930001 reference and Forge builds, unit tests, theme matrix and facility checks passed; native cold title/settings/help/new-game path passed, then failed on fresh expanded texture load expectation because title preloads it. Replaced that assertion with an actual rendered HQ stage trace independent of cache load. Full native run and small-window menu test still pending. F02 pause/settings separation remains pending: attempted combined edit aborted before commit due to an exact-match script-edit guard; do not claim implementation. A01 research shortlist at docs/C06_AUDIO_CANDIDATES.md: nine track candidates, two effect packs, no files auditioned/imported. OpenGameArt direct access blocked; Incompetech opened JS shell; Kenney primary license listing accessible. Exact source bytes/license/listening still A02. Next proceed with F02 once F01 is green and acquire verifiable audio assets. No economy changes; no repeated owner visual approval required.
+
+Audio research: [candidate listening shortlist](C06_AUDIO_CANDIDATES.md).

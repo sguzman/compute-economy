@@ -1225,6 +1225,7 @@ impl Dashboard {
                         let max_height = (ctx.screen_rect().height() * 0.48).clamp(145.0, 480.0);
                         let width = cols[0].available_width().min(max_height * size.x / size.y);
                         let response = cols[0].add(egui::Image::new((texture.id(), egui::vec2(width, width * size.y / size.x))).sense(egui::Sense::click()));
+                        if self.qa_trace { eprintln!("qa-facility-visible: {}", view.facility.asset_key()); }
                         if response.clicked() { self.page = Page::Operations; }
                         response.on_hover_text("Inspect infrastructure and electricity");
                     } else {

@@ -95,7 +95,7 @@ click_control guide-HQ
 echo 'Native pointer hover and field manual navigation verified.'
 click_control purchase-efficient
 expect '^qa-capacity: 120$'
-expect '^facility-texture-loaded: facility-expanded$'
+expect '^qa-facility-visible: facility-expanded$'
 click_control advance
 expect '^qa-day: 1$'
 cursor=$(wc -l < "$log")
