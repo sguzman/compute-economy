@@ -3,7 +3,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 root="$PWD"
 export COMPUTE_ECONOMY_ASSETS="$root/assets"
-export COMPUTE_ECONOMY_SAVE="${XDG_DATA_HOME:-$HOME/.local/share}/compute-economy/c04-playtest.ce"
+slot=${CE_PLAYTEST_SLOT:-c04}
+case "$slot" in c04|c06) ;; *) echo "Unknown playtest slot: $slot" >&2; exit 2 ;; esac
+export COMPUTE_ECONOMY_SAVE="${XDG_DATA_HOME:-$HOME/.local/share}/compute-economy/$slot-playtest.ce"
 export COMPUTE_ECONOMY_ROOT="$root"
 # Exact nixpkgs revision from nix-pilot's verified lockfile.
 pin=github:NixOS/nixpkgs/8ffbc60b79e394393670d18a3c9a6b3d72aac6eb
