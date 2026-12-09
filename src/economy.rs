@@ -548,6 +548,10 @@ impl Business {
         })
     }
 
+    pub fn retains_mining_rewards(&self) -> bool {
+        self.retain_mining_rewards
+    }
+
     pub fn allocate(&mut self, mining_percent: u8) -> Result<(), Error> {
         if self.insolvent() {
             return Err(Error::Insolvent);

@@ -14,3 +14,6 @@ Replace plain operations/markets/finance/company forms with deliberately designe
 
 ## R3: Batch gameplay acceptance
 Archive new native screenshots and verify time controls, pause, purchase, mission, save/load, viewport and all secondary views. Owner review once substantive gameplay experience is present, not after every cosmetic iteration. Then C05 balance; C06 final production art/audio/identity remains mandatory. This first increment is not release-grade graphics.
+
+## R2 increment 1
+Operations now compares actual spot/fixed prices and grid limits, exposes agent cost/outcomes and equipment resale feedback. Market desk shows 31 observed benchmark quotes (local chart scale; no predictions), portfolio market vs book value, variable trade quantities and visible reward retention. Treasury shows categorized balances, cash chart, adjustable credit amounts and interest. Companies show distinctive policy/status and acquisition review with projected parent cash; review pauses time and confirmation revalidates live price. Mission start sends player to HQ. Still needs screenshot verification, richer onboarding/outcome/news presentation and expanded interaction QA. No new economic rules; provisional art remains.

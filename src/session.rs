@@ -64,10 +64,13 @@ pub struct Session {
     world: World,
     last: Option<WorldReport>,
     history: std::collections::VecDeque<(u64, i64)>,
+    quotes: std::collections::VecDeque<(u64, crate::economy::Market)>,
 }
 
 impl Session {
     pub fn new(capital: i64, seed: u64, region: PowerRegion) -> Result<Self, SaveError> {
+        let world = World::new(capital, seed, region)?;
+        let quotes = std::collections::VecDeque::from([(0, world.benchmark())]);
         Ok(Self {
             mode: Mode::Sandbox,
             margins: Default::default(),
@@ -76,7 +79,8 @@ impl Session {
             seed,
             region,
             journal: Vec::new(),
-            world: World::new(capital, seed, region)?,
+            world,
+            quotes,
             last: None,
             history: std::collections::VecDeque::from([(0, capital)]),
         })
@@ -114,6 +118,10 @@ impl Session {
 
     pub fn cash_history(&self) -> &std::collections::VecDeque<(u64, i64)> {
         &self.history
+    }
+
+    pub fn quotes(&self) -> &std::collections::VecDeque<(u64, crate::economy::Market)> {
+        &self.quotes
     }
 
     pub fn allocation(&self) -> u8 {
@@ -190,6 +198,10 @@ impl Session {
                     } else {
                         Outcome::Active
                     };
+                }
+                self.quotes.push_back((report.day, self.world.benchmark()));
+                if self.quotes.len() > 31 {
+                    self.quotes.pop_front();
                 }
                 self.last = Some(report);
             }
