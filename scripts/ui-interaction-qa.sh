@@ -155,7 +155,7 @@ for day in $(seq 1 40); do
 done
 [[ "$outcome" == Won ]]
 echo "Native Market Shock won on day $day"
-bash ../../scripts/capture-ui.sh "$pid" screenshots/shock-outcome.png"
+bash ../../scripts/capture-ui.sh "$pid" "screenshots/shock-outcome.png"
 click_control page-Mission
 click_control confirm-restart
 click_control start-consolidation
@@ -164,7 +164,7 @@ click_control page-Companies
 click_control review-acquire-2
 click_control confirm-acquire-2
 expect '^qa-acquired: 2$'
-bash ../../scripts/capture-ui.sh "$pid" screenshots/consolidation-owned.png"
+bash ../../scripts/capture-ui.sh "$pid" "screenshots/consolidation-owned.png"
 click_control page-Overview
 for day in $(seq 1 180); do
   choose_forecast
@@ -183,4 +183,4 @@ for day in $(seq 1 180); do
 done
 [[ "$outcome" == Won ]]
 echo "Native Consolidation won on day $day"
-bash ../../scripts/capture-ui.sh "$pid" screenshots/consolidation-outcome.png"
+bash ../../scripts/capture-ui.sh "$pid" "screenshots/consolidation-outcome.png"

@@ -214,3 +214,6 @@ Forge core 48396570749 passed new scenario win/deadline/insolvency/replay tests 
 
 ## C05 B04 reference core verified; renderer build correction
 Core 48397488141 passed both backends on d57859a. UI 48397488245 failed both builds before native tests: E0282 on inferred scenario constructor function-pointer return. Replaced inferred pointer array with explicit Mode dispatch; no economics or objective changes. Await new native run; no native scenario win claimed. Next inspect actual playthrough evidence and fix any interaction regressions before C05 acceptance. No human action.
+
+## C05 B04 native partial acceptance / screenshot syntax fix
+Core 48399323067 passed; UI 48399322920 Forge graphical passed, Cargo built and native Bootstrap won day7 and Market Shock won day30 including contract, transitions and day12 save/load. Screenshot failure caused by stray trailing quotes on capture paths, verified in committed shell source. Corrected all malformed paths. Consolidation not reached. No game rules changed. Next verify both native wins and all captures plus small window suite. No human action.
