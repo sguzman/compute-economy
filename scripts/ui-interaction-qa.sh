@@ -9,52 +9,71 @@ target/debug/compute-economy-ui-spike --large --compact --qa-trace > "$log" 2>&1
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
 
+cursor=0
 wait_for() {
-  for _ in $(seq 1 25); do
+  local pattern=$1 start=${2:-0}
+  for _ in $(seq 1 30); do
     kill -0 "$pid"
-    if grep -Eq "$1" "$log"; then return 0; fi
-    sleep 0.4
+    if tail -n "+$((start + 1))" "$log" | grep -E "$pattern" >/dev/null; then return 0; fi
+    sleep 0.2
   done
-  cat "$log" >&2
-  echo "Missing QA evidence: $1" >&2
+  tail -n 100 "$log" >&2
+  echo "Missing QA evidence after line $start: $pattern" >&2
   return 1
 }
 click_control() {
   wait_for "^qa-control: $1 [0-9]+ [0-9]+$"
+  # Allow the layout to settle after the previous action's state change.
+  sleep 0.25
   read -r x y < <(awk -v name="$1" '$1=="qa-control:" && $2==name { x=$3; y=$4 } END {print x,y}' "$log")
+  cursor=$(wc -l < "$log")
   xdotool mousemove --window "$window" "$x" "$y" click 1
 }
+expect() {
+  wait_for "$1" "$cursor"
+}
+
 bash ../../scripts/capture-ui.sh "$pid" screenshots/interaction-before.png
 window=$(xdotool search --onlyvisible --pid "$pid" | head -n1)
 xdotool windowfocus --sync "$window"
 click_control purchase-efficient
-wait_for '^qa-capacity: 120$'
-wait_for '^facility-texture-loaded: facility-expanded$'
+expect '^qa-capacity: 120$'
+expect '^facility-texture-loaded: facility-expanded$'
 click_control advance
-wait_for '^qa-day: 1$'
+expect '^qa-day: 1$'
+cursor=$(wc -l < "$log")
 xdotool key space
-wait_for '^qa-day: 2$'
-wait_for '^qa-cash-samples: 3$'
-wait_for '^qa-world-settlements: 4$'
+expect '^qa-day: 2$'
+expect '^qa-cash-samples: 3$'
+expect '^qa-world-settlements: 4$'
 bash ../../scripts/capture-ui.sh "$pid" screenshots/interaction-after.png
 click_control page-Operations
 click_control power-contract
-wait_for '^qa-contract: true$'
+expect '^qa-contract: true$'
 click_control page-Finance
 click_control borrow
-wait_for '^qa-debt: 50000
-wait_for '^qa-debt: 0$'
-echo 'Native input checks passed: purchase, artwork, mouse/keyboard advance, shared settlement, contract, borrowing and repayment.'
-
+expect '^qa-debt: 50000$'
 click_control save
-wait_for '^qa-save: 2
-wait_for '^qa-debt: 0$'
-echo 'Native input checks passed: purchase, artwork, mouse/keyboard advance, shared settlement, contract, borrowing and repayment.'
-
+expect '^qa-save: 2$'
 test -s "$COMPUTE_ECONOMY_SAVE"
 click_control repay
-wait_for '^qa-debt: 0$'
-echo 'Native input checks passed: purchase, artwork, mouse/keyboard advance, shared settlement, contract, borrowing and repayment.'
+expect '^qa-debt: 0$'
 click_control load
-wait_for '^qa-load: 2 debt 50000 samples 3$'
+expect '^qa-load: 2 debt 50000 samples 3$'
 echo 'Native save/load restored day, debt and cash history.'
+
+click_control page-Mission
+click_control confirm-restart
+click_control start-bootstrap
+expect '^qa-bootstrap-start: 0$'
+for day in $(seq 1 30); do
+  click_control advance
+  expect "^qa-day: $day$"
+done
+expect '^qa-outcome: Lost$'
+bash ../../scripts/capture-ui.sh "$pid" screenshots/mission-outcome.png
+click_control save
+expect '^qa-save: 30$'
+click_control load
+expect '^qa-load: 30 debt 0 samples 31$'
+echo 'Native mission reached its deadline, failed as expected, and restored terminal save.'

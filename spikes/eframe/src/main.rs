@@ -216,7 +216,8 @@ impl Dashboard {
         }
         ui.separator();
         ui.label("Start a new session (unsaved progress will be discarded).");
-        ui.checkbox(&mut self.confirm_restart, "I understand; replace current session");
+        let confirm = ui.checkbox(&mut self.confirm_restart, "I understand; replace current session");
+        self.trace_control(ui, &confirm, "confirm-restart");
         let start = ui.add_enabled(self.confirm_restart, egui::Button::new("Start Bootstrap"));
         self.trace_control(ui, &start, "start-bootstrap");
         if start.clicked() {
@@ -399,6 +400,7 @@ impl eframe::App for Dashboard {
                                 if self.qa_trace {
                                     eprintln!("qa-cash-samples: {}", self.session.cash_history().len());
                                     eprintln!("qa-day: {}", self.day);
+                                    eprintln!("qa-outcome: {:?}", self.session.outcome());
                                     eprintln!("qa-world-settlements: {}", report.settlements.iter().flatten().count());
                                 }
                                 self.notice.clear();
