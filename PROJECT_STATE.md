@@ -211,3 +211,6 @@ Integrated main baaca5c core 48394665138 and UI 48394665250 passed. Added Market
 
 ## C05 B04 scenario core proof / native playthrough submission
 Forge core 48396570749 passed new scenario win/deadline/insolvency/replay tests on ea2d1e2. Cargo failed four exact rustfmt diffs, corrected. Added explicit AI demand shock assertion and native QA traces for shock state, ownership and acquisition confirm/review. Extended existing native mouse smoke with actual Market Shock contract, visible forecast policy, save/reload day12, transition evidence and required victory; Consolidation real acquisition, forecast, save/reload day10 and required victory. Added four archival screenshots. New integrated CI pending. No claim of native wins yet. Next inspect actual results and scenario screens, then onboarding and final C05 owner review. No human action.
+
+## C05 B04 reference core verified; renderer build correction
+Core 48397488141 passed both backends on d57859a. UI 48397488245 failed both builds before native tests: E0282 on inferred scenario constructor function-pointer return. Replaced inferred pointer array with explicit Mode dispatch; no economics or objective changes. Await new native run; no native scenario win claimed. Next inspect actual playthrough evidence and fix any interaction regressions before C05 acceptance. No human action.

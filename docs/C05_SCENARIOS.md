@@ -14,3 +14,5 @@ Next verify all guided win/failure paths, adverse insolvency, save replay during
 
 ## Initial verification
 Forge core 48396570749 passed all new scenario tests, including both wins, deadline losses, insolvent terminal state and journal replay. Cargo stopped at formatting; exact diffs corrected. Extended shock test to verify half-demand schedule. Native QA now exercises actual scenario selection, contract, visible workload controls, shock transition, in-progress save/load, acquisition confirmation and both victory conditions; captures four new screenshots. Native evidence pending.
+
+Core 48397488141 passed Cargo and Forge. Both graphical builds 48397488245 failed E0282 at scenario selector's inferred constructor return type; replaced with explicit Mode dispatch. Native scenario testing remains pending.

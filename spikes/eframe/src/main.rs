@@ -317,14 +317,18 @@ impl Dashboard {
                 self.page = Page::Overview;
                 if self.qa_trace { eprintln!("qa-bootstrap-start: {}", self.day); }
             }
-            for (label, trace, constructor) in [
-                ("Start Market Shock", "start-shock", Session::market_shock as fn() -> _),
-                ("Start Consolidation", "start-consolidation", Session::consolidation as fn() -> _),
+            for (label, trace, mode) in [
+                ("Start Market Shock", "start-shock", Mode::MarketShock),
+                ("Start Consolidation", "start-consolidation", Mode::Consolidation),
             ] {
                 let button = ui.add_enabled(self.confirm_restart, egui::Button::new(label));
                 self.trace_control(ui, &button, trace);
                 if button.clicked() {
-                    self.session = constructor().unwrap();
+                    self.session = match mode {
+                        Mode::MarketShock => Session::market_shock(),
+                        Mode::Consolidation => Session::consolidation(),
+                        _ => unreachable!("only new guided modes in this selector"),
+                    }.unwrap();
                     self.reset_session_view();
                     self.page = Page::Overview;
                     if self.qa_trace { eprintln!("qa-scenario-start: {:?} {}", self.session.mode(), self.day); }
