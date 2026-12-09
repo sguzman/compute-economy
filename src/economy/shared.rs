@@ -12,6 +12,7 @@ pub(crate) struct Calibration {
     pub inference_price: i64,
     pub inference_demand: i64,
     pub entry_price: i64,
+    pub coin_limit: i64,
 }
 
 impl Calibration {
@@ -19,6 +20,7 @@ impl Calibration {
         inference_price: 100,
         inference_demand: 100,
         entry_price: 100,
+        coin_limit: DAILY_COIN_LIMIT,
     };
 
     fn quote(self, mut market: Market) -> Market {
@@ -323,8 +325,9 @@ impl World {
                     Policy::Mining => 100,
                     Policy::Inference => 0,
                     Policy::Adaptive => {
-                        if self.benchmark.mining_cents_per_unit * DAILY_COIN_LIMIT
-                            / self.previous_mining_work.max(DAILY_COIN_LIMIT)
+                        let limit = self.calibration.coin_limit;
+                        if self.benchmark.mining_cents_per_unit * limit
+                            / self.previous_mining_work.max(limit)
                             >= self.benchmark.inference_cents_per_unit
                         {
                             100
@@ -376,7 +379,7 @@ impl World {
             }
         }
         let quotas = distribute(requests, self.benchmark.inference_demand, self.day);
-        let coin_rewards = distribute(mining, DAILY_COIN_LIMIT, self.day);
+        let coin_rewards = distribute(mining, self.calibration.coin_limit, self.day);
         let mut settlements = [None; FIRM_COUNT];
         for (index, firm) in updated.firms.iter_mut().enumerate() {
             if !firm.insolvent() {

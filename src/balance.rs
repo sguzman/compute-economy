@@ -22,6 +22,7 @@ struct Case {
     allocation: Allocation,
     agents: u8,
     fixed: bool,
+    capacity: i64,
     calibration: Calibration,
 }
 
@@ -52,7 +53,7 @@ impl Case {
     fn start(self, seed: u64) -> World {
         let mut world =
             World::with_calibration(CAPITAL, seed, self.region, self.calibration).unwrap();
-        world.buy(self.tier, 60 / self.tier.capacity()).unwrap();
+        world.buy(self.tier, self.capacity / self.tier.capacity()).unwrap();
         world.set_agent_slots(self.agents).unwrap();
         world
     }
@@ -96,10 +97,20 @@ impl Case {
             totals.agent_cost += i128::from(r.agent_cost);
             totals.depreciation += i128::from(r.depreciation);
             totals.jobs += i128::from(r.inference_units);
-            totals.requested += i128::from(60 - r.mining_units);
+            totals.requested += i128::from(self.capacity - r.mining_units);
             totals.coins += i128::from(report.coin_rewards[0]);
             totals.work += i128::from(r.mining_units);
             assert_eq!(r.interest_cost, 0);
+            assert_eq!(
+                report.coins_issued,
+                report.mining_work.min(self.calibration.coin_limit)
+            );
+            assert_eq!(
+                report.inference_served,
+                report
+                    .inference_requested
+                    .min(report.benchmark.inference_demand)
+            );
             assert_eq!(world.firms()[0].accounts().profit(), profit);
             assert_eq!(world.group_net_assets(), i128::from(CAPITAL) + profit);
             assert!(world.firms().iter().all(|f| f.accounts().balanced()));
@@ -139,6 +150,7 @@ fn cases() -> Vec<Case> {
                             allocation,
                             agents,
                             fixed,
+                            capacity: 60,
                             calibration: Calibration::BASELINE,
                         });
                     }
@@ -154,6 +166,7 @@ fn cases() -> Vec<Case> {
 pub fn report() {
     baseline_report();
     calibration_report();
+    depth_report();
 }
 
 fn baseline_report() {
@@ -207,6 +220,7 @@ fn calibration_report() {
                     inference_price: price,
                     inference_demand: demand,
                     entry_price: entry,
+                    coin_limit: 100,
                 };
                 for mut case in cases().into_iter().filter(|case| {
                     !case.fixed
@@ -247,6 +261,72 @@ fn calibration_report() {
     }
 }
 
+// Screen global finite market depth, not player-specific subsidies.
+fn depth_report() {
+    println!("C05_DEPTH_DESIGN seeds=0..7 days={DAYS}");
+    let mut profiles = vec![Calibration::BASELINE];
+    for price in [135, 160] {
+        for demand in [150, 300, 600] {
+            for coin_limit in [100, 200, 400] {
+                profiles.push(Calibration {
+                    inference_price: price,
+                    inference_demand: demand,
+                    entry_price: 60,
+                    coin_limit,
+                });
+            }
+        }
+    }
+    for profile in profiles {
+        for region in [
+            PowerRegion::LowCost,
+            PowerRegion::Standard,
+            PowerRegion::HighCapacity,
+        ] {
+            for capacity in [60, 120, 240, 420] {
+                for allocation in [
+                    Allocation::Mining,
+                    Allocation::Inference,
+                    Allocation::Forecast,
+                ] {
+                    let case = Case {
+                        region,
+                        tier: Hardware::Efficient,
+                        allocation,
+                        agents: 0,
+                        fixed: false,
+                        capacity,
+                        calibration: profile,
+                    };
+                    let mut t = Totals::default();
+                    for seed in 0..8 {
+                        case.trial(seed, DAYS, &mut t);
+                    }
+                    println!(
+                        "C05_DEPTH price={} demand={} entry={} limit={} {region:?} {allocation:?} capacity={capacity} trials={} survivors={} profitable={} net={} min={} max={} days={} positive_days={} jobs={} requested={} coins={} work={}",
+                        profile.inference_price,
+                        profile.inference_demand,
+                        profile.entry_price,
+                        profile.coin_limit,
+                        t.trials,
+                        t.survivors,
+                        t.profitable,
+                        t.net,
+                        t.min_profit.unwrap(),
+                        t.max_profit.unwrap(),
+                        t.days,
+                        t.positive_days,
+                        t.jobs,
+                        t.requested,
+                        t.coins,
+                        t.work
+                    );
+                }
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -263,11 +343,17 @@ mod tests {
             inference_price: 135,
             inference_demand: 150,
             entry_price: 60,
+            coin_limit: 200,
         };
         assert_eq!(case.start(42).firms()[0].accounts().equipment(), 180_000);
         let mut totals = Totals::default();
         case.trial(42, 180, &mut totals);
         assert_eq!(totals.days, 180);
+        case.capacity = 420;
+        case.tier = Hardware::Efficient;
+        let mut large = Totals::default();
+        case.trial(42, 180, &mut large);
+        assert_eq!(large.days, 180);
     }
 
     #[test]
