@@ -22,3 +22,6 @@ For 60 compute, six Entry units cost $3,000 and draw 1,500 W; two Balanced units
 
 ## B01 results (Forge)
 See [C05_B01_REPORT.md](C05_B01_REPORT.md) and [raw matrix](C05_B01.csv). 144 unique cells, 2304 trials, 414720 days, 203 profitable; twelve positive mean cells. Pure inference and Entry had zero profitable trials. Efficient LowCost forecast profitable on all 16 seeds. Forge verified; Cargo stopped at three formatting differences, corrected in this increment. Await independent Cargo matrix comparison before accepting B01. No rule changes.
+
+## B01 acceptance
+Core [48371615798](https://github.com/sguzman/compute-economy/actions/runs/48371615798): Cargo and Forge each passed 41 tests; both 144-row outputs were exactly identical to each other and the archived CSV. B01 complete. B02 training on [c05-calibration](https://github.com/sguzman/compute-economy/tree/c05-calibration) (af2322e), B03 independent baseline on [c05-capital](https://github.com/sguzman/compute-economy/tree/c05-capital) (35678ce). Both experimental branches are isolated from live rules; B02 training CI queued and B03 not yet verified.
