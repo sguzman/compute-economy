@@ -49,7 +49,19 @@ enum Lesson {
     Review,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Screen {
+    Title,
+    NewGame,
+    Settings,
+    Help,
+    Playing,
+}
+
 struct Dashboard {
+    screen: Screen,
+    has_session: bool,
+    replace_from_menu: bool,
     page: Page,
     speed: Speed,
     next_day: Option<std::time::Instant>,
@@ -94,7 +106,11 @@ impl Dashboard {
             session.apply(Command::Buy(Hardware::Balanced, 2)).unwrap();
         }
         let save_path = Self::default_save_path();
+        let direct = args.iter().any(|arg| arg == "--direct-play" || arg.starts_with("--facility-"));
         Self {
+            screen: if direct { Screen::Playing } else { Screen::Title },
+            has_session: direct,
+            replace_from_menu: false,
             session,
             save_path,
             confirm_restart: false,
@@ -418,24 +434,182 @@ impl Dashboard {
             }
         }
         if let Some(mode) = selected {
-            self.session = match mode {
-                Mode::Bootstrap => Session::bootstrap().unwrap(),
-                Mode::MarketShock => Session::market_shock().unwrap(),
-                Mode::Consolidation => Session::consolidation().unwrap(),
-                Mode::Sandbox => {
-                    let mut session = Session::new(1_000_000, 42, PowerRegion::Standard).unwrap();
-                    session.apply(Command::Allocate(50)).unwrap();
-                    session.apply(Command::Buy(Hardware::Balanced, 2)).unwrap();
-                    session
-                }
-            };
-            self.reset_session_view();
-            self.page = Page::Overview;
-            if self.qa_trace {
-                if mode == Mode::Bootstrap { eprintln!("qa-bootstrap-start: {}", self.day); }
-                else { eprintln!("qa-scenario-start: {:?} {}", mode, self.day); }
-            }
+            self.start_mode(mode);
         }
+    }
+
+    fn start_mode(&mut self, mode: Mode) {
+        self.session = match mode {
+            Mode::Bootstrap => Session::bootstrap().unwrap(),
+            Mode::MarketShock => Session::market_shock().unwrap(),
+            Mode::Consolidation => Session::consolidation().unwrap(),
+            Mode::Sandbox => {
+                let mut session = Session::new(1_000_000, 42, PowerRegion::Standard).unwrap();
+                session.apply(Command::Allocate(50)).unwrap();
+                session.apply(Command::Buy(Hardware::Balanced, 2)).unwrap();
+                session
+            }
+        };
+        self.reset_session_view();
+        self.page = Page::Overview;
+        self.has_session = true;
+        self.replace_from_menu = false;
+        self.set_screen(Screen::Playing);
+        if self.qa_trace {
+            if mode == Mode::Bootstrap { eprintln!("qa-bootstrap-start: {}", self.day); }
+            else { eprintln!("qa-scenario-start: {:?} {}", mode, self.day); }
+        }
+    }
+
+    fn set_screen(&mut self, screen: Screen) {
+        self.set_speed(Speed::Paused);
+        self.screen = screen;
+        if self.qa_trace { eprintln!("qa-screen: {screen:?}"); }
+    }
+
+    fn menu(&mut self, ctx: &egui::Context) {
+        let p = self.prefs.theme.palette();
+        let artwork = if self.screen == Screen::Title { self.facility_texture(ctx, "facility-expanded") } else { None };
+        egui::CentralPanel::default().show(ctx, |ui| {
+            egui::ScrollArea::vertical().id_salt(format!("front-{:?}", self.screen)).show(ui, |ui| {
+                ui.set_max_width(1100.0);
+                ui.add_space(18.0);
+                ui.label(egui::RichText::new("COMPUTE ECONOMY  /  CAPITAL · CAPACITY · CONTROL").monospace().small().color(color(p.accent)));
+                match self.screen {
+                    Screen::Title => {
+                        ui.label(egui::RichText::new("Compute Economy").font(typography::heading(46.0)));
+                        ui.label("Build a company. Outlast the market.");
+                        ui.add_space(12.0);
+                        ui.columns(2, |cols| {
+                            let ui = &mut cols[0];
+                            if self.has_session {
+                                let resume = ui.add(Control::new("Resume current game").primary());
+                                self.trace_control(ui, &resume, "menu-resume");
+                                ui.small(format!("Day {} · {}", self.day, self.session.mode().label()));
+                                if resume.clicked() { self.set_screen(Screen::Playing); }
+                            }
+                            let new = ui.add(Control::new("New game"));
+                            self.trace_control(ui, &new, "menu-new");
+                            if new.clicked() {
+                                self.replace_from_menu = false;
+                                self.notice.clear();
+                                self.set_screen(Screen::NewGame);
+                            }
+                            ui.small("Choose a scenario or open-ended sandbox.");
+                            let load = ui.add_enabled(self.save_path.is_file(), Control::new("Load saved game"));
+                            self.trace_control(ui, &load, "menu-load");
+                            if load.clicked() {
+                                if self.has_session && !self.replace_from_menu {
+                                    self.notice = "Confirm replacement below before loading a save.".into();
+                                } else {
+                                    match self.load() {
+                                        Ok(()) => {
+                                            self.has_session = true;
+                                            self.replace_from_menu = false;
+                                            self.page = Page::Overview;
+                                            self.notice = format!("Loaded day {}", self.day);
+                                            self.set_screen(Screen::Playing);
+                                            if self.qa_trace { eprintln!("qa-menu-loaded: {}", self.day); }
+                                        }
+                                        Err(err) => self.notice = format!("Load failed: {err}"),
+                                    }
+                                }
+                            }
+                            if self.has_session {
+                                let confirm = controls::toggle(ui, &mut self.replace_from_menu, "Allow replacing current game");
+                                self.trace_control(ui, &confirm, "menu-confirm-load");
+                                ui.small("Loading replaces unsaved progress. Resume preserves it.");
+                            }
+                            let settings = controls::button(ui, "Settings");
+                            self.trace_control(ui, &settings, "menu-settings");
+                            if settings.clicked() { self.set_screen(Screen::Settings); }
+                            let help = controls::button(ui, "How to play");
+                            self.trace_control(ui, &help, "menu-help");
+                            if help.clicked() { self.set_screen(Screen::Help); }
+                            let quit = controls::button(ui, "Quit");
+                            self.trace_control(ui, &quit, "menu-quit");
+                            if quit.clicked() {
+                                if self.has_session && !self.replace_from_menu {
+                                    self.notice = "Save your game if needed, then allow replacement to quit.".into();
+                                } else { ctx.send_viewport_cmd(egui::ViewportCommand::Close); }
+                            }
+                            if !self.notice.is_empty() { ui.label(&self.notice); }
+                            if let Some(texture) = &artwork {
+                                let size = texture.size_vec2();
+                                let width = cols[1].available_width().min(520.0);
+                                cols[1].add(egui::Image::new((texture.id(), egui::vec2(width, width * size.y / size.x))));
+                            }
+                            cols[1].small("An offline strategy simulation of the contemporary technology economy.");
+                        });
+                    }
+                    Screen::NewGame => {
+                        ui.heading("Choose your operation");
+                        ui.label("Start with a clear objective, or learn at your own pace.");
+                        if self.has_session {
+                            let confirm = controls::toggle(ui, &mut self.replace_from_menu, "Replace current game");
+                            self.trace_control(ui, &confirm, "menu-confirm-new");
+                            ui.small("Unsaved progress will be discarded only when you start a new game.");
+                        }
+                        let mut selected = None;
+                        for (mode, name, detail, action) in [
+                            (Mode::Bootstrap, "01 / Bootstrap", "$10,000 · 30 days · empty facility. Build profitable compute capacity.", "menu-bootstrap"),
+                            (Mode::MarketShock, "02 / Market Shock", "$3,000 equity · 40 days. Survive an energy and revenue crisis.", "menu-shock"),
+                            (Mode::Consolidation, "03 / Consolidation", "$18,000 equity · 180 days. Acquire a rival and recover equity.", "menu-consolidation"),
+                            (Mode::Sandbox, "∞ / Sandbox", "$10,000 equity · no deadline. Learn with an operating facility.", "menu-sandbox"),
+                        ] {
+                            controls::panel(ui, |ui| {
+                                ui.heading(name);
+                                ui.label(detail);
+                                let button = ui.add_enabled(!self.has_session || self.replace_from_menu, Control::new(format!("Start {}", mode.label())).primary());
+                                self.trace_control(ui, &button, action);
+                                if button.clicked() { selected = Some(mode); }
+                            });
+                        }
+                        if let Some(mode) = selected { self.start_mode(mode); }
+                    }
+                    Screen::Settings => {
+                        ui.heading("Settings");
+                        ui.label("Presentation and audio preferences for this launch.");
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label("Appearance");
+                            for (theme, label) in [(Theme::Dark, "Dark"), (Theme::Light, "Light")] {
+                                let response = controls::select(ui, &mut self.prefs.theme, theme, label);
+                                self.trace_control(ui, &response, &format!("menu-theme-{label}"));
+                            }
+                        });
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label("Interface density");
+                            for (density, label) in [(Density::Compact, "Compact"), (Density::Standard, "Standard"), (Density::Comfortable, "Comfortable")] {
+                                controls::select(ui, &mut self.prefs.density, density, label);
+                            }
+                        });
+                        let enabled = self.audio.enabled();
+                        let sound = ui.add(Control::new(if enabled { "Sound effects on" } else { "Sound effects off" }).selected(enabled));
+                        self.trace_control(ui, &sound, "menu-sound");
+                        if sound.clicked() { self.audio.set_enabled(!enabled); }
+                        ui.small("Music is not yet included. Soundtrack and music controls are a separate production campaign.");
+                    }
+                    Screen::Help => {
+                        ui.heading("How to play");
+                        ui.label("You operate a compute company. Buy equipment, allocate it between mining and AI, then settle days and evaluate profits.");
+                        ui.label("Start Sandbox if you want to learn without a deadline. Bootstrap is the first guided objective.");
+                        ui.label("In the game, Guide → Learn by doing: one day walks through a real operating decision. The full player manual is included in the repository at docs/PLAYER_MANUAL.md.");
+                        ui.small("No real money or external services are used.");
+                    }
+                    Screen::Playing => {}
+                }
+                if matches!(self.screen, Screen::NewGame | Screen::Settings | Screen::Help) {
+                    ui.add_space(10.0);
+                    let back = controls::button(ui, "Back to title");
+                    self.trace_control(ui, &back, "menu-back");
+                    if back.clicked() {
+                        self.replace_from_menu = false;
+                        self.set_screen(Screen::Title);
+                    }
+                }
+            });
+        });
+        if self.applied != Some(self.prefs) { ctx.request_repaint(); }
     }
 
     fn reset_session_view(&mut self) {
@@ -1167,11 +1341,22 @@ impl eframe::App for Dashboard {
             self.applied_zoom = Some(zoom);
         }
         self.apply_style(ctx);
+        if self.screen != Screen::Playing {
+            self.menu(ctx);
+            return;
+        }
         self.tick(ctx);
         egui::TopBottomPanel::top("toolbar").show(ctx, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.label(egui::RichText::new(if ui.available_width() < 1050.0 { "CE" } else { "COMPUTE ECONOMY" }).font(typography::heading(21.0)));
                 ui.separator();
+                let menu = controls::button(ui, "Menu");
+                self.trace_control(ui, &menu, "return-title");
+                if menu.clicked() {
+                    self.replace_from_menu = false;
+                    self.notice.clear();
+                    self.set_screen(Screen::Title);
+                }
                 ui.label(format!("DAY {:03} · {:?}", self.day, self.session.mode()));
                 if self.session.outcome() != Outcome::Active { ui.strong(format!("Mission: {:?}", self.session.outcome())); }
                 let advance = ui.add_enabled(self.can_advance(), Control::new("Step day").primary());

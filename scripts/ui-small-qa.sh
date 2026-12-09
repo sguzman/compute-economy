@@ -25,9 +25,15 @@ click_control() {
   cursor=$(wc -l < "$log")
   xdotool mousemove --window "$window" "$x" "$y" click 1
 }
-bash ../../scripts/capture-ui.sh "$pid" screenshots/small-hq.png
+bash ../../scripts/capture-ui.sh "$pid" screenshots/small-startup.png
 window=$(xdotool search --onlyvisible --pid "$pid" | head -n1)
 xdotool windowfocus --sync "$window"
+bash ../../scripts/capture-ui.sh "$pid" screenshots/small-title.png
+click_control menu-new
+wait_for '^qa-screen: NewGame$' "$cursor"
+click_control menu-sandbox
+wait_for '^qa-scenario-start: Sandbox 0$' "$cursor"
+bash ../../scripts/capture-ui.sh "$pid" screenshots/small-hq.png
 click_control purchase-efficient
 wait_for '^qa-capacity: 120$' "$cursor"
 click_control advance

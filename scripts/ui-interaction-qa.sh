@@ -48,6 +48,22 @@ expect() {
 bash ../../scripts/capture-ui.sh "$pid" screenshots/interaction-before.png
 window=$(xdotool search --onlyvisible --pid "$pid" | head -n1)
 xdotool windowfocus --sync "$window"
+bash ../../scripts/capture-ui.sh "$pid" screenshots/title-menu.png
+click_control menu-settings
+expect '^qa-screen: Settings$'
+click_control menu-back
+expect '^qa-screen: Title$'
+click_control menu-help
+expect '^qa-screen: Help$'
+click_control menu-back
+expect '^qa-screen: Title$'
+click_control menu-new
+expect '^qa-screen: NewGame$'
+bash ../../scripts/capture-ui.sh "$pid" screenshots/new-game-menu.png
+click_control menu-sandbox
+expect '^qa-scenario-start: Sandbox 0$'
+expect '^qa-screen: Playing$'
+echo 'Native cold startup title, settings, help and new-game selection passed.'
 click_control sound
 expect '^qa-sound: true$'
 for _ in $(seq 1 30); do
@@ -97,6 +113,17 @@ expect '^qa-debt: 50000$'
 click_control save
 expect '^qa-save: 2$'
 test -s "$COMPUTE_ECONOMY_SAVE"
+click_control return-title
+expect '^qa-screen: Title$'
+click_control menu-resume
+expect '^qa-screen: Playing$'
+click_control return-title
+expect '^qa-screen: Title$'
+click_control menu-confirm-load
+click_control menu-load
+expect '^qa-menu-loaded: 2$'
+click_control page-Finance
+echo 'Native title resume and confirmed save loading passed.'
 click_control repay
 expect '^qa-debt: 0$'
 click_control load

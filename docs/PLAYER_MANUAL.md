@@ -41,7 +41,7 @@ There is no character to walk around with, construction grid, manual programming
 
 ### Option A — learn without pressure (recommended for a first look)
 
-The normal startup is **Sandbox**, paused at day 0, with $10,000 opening equity, two Balanced units, 60 compute, $7,600 cash, 900 W installed and a 50/50 workload split. You already have a functioning business. Do not buy anything yet.
+From the title menu choose **New game → Sandbox**. This begins paused at day 0, with $10,000 opening equity, two Balanced units, 60 compute, $7,600 cash, 900 W installed and a 50/50 workload split. You already have a functioning business. Do not buy anything yet.
 
 1. In **HQ**, look at the three workload preset buttons: AI, Split and Mine. Their dollar amounts are estimated earnings for the next settlement.
 2. Select whichever shows the largest estimate. Notice how the projected revenue, costs, coin rewards and AI jobs change.
@@ -55,7 +55,7 @@ You can ignore coin trading, borrowing and acquisitions until comfortable with t
 
 ### Option B — play the first mission
 
-Open **Mission**, enable **Replace session**, and select **Start Bootstrap**. This discards the current unsaved session and starts an empty LowCost-region company with $10,000 cash.
+From the title menu choose **New game → Bootstrap**, or from an existing game open **Mission**, enable **Replace session**, and select **Start Bootstrap**. This discards the current unsaved session and starts an empty LowCost-region company with $10,000 cash.
 
 - Buy enough capacity to reach 60 compute. One Efficient unit costs $2,400, supplies 60 compute and draws 650 W; it is a straightforward starting configuration.
 - Return to HQ, compare the workload estimates, select one and advance a day.
@@ -387,6 +387,7 @@ The game's balance experiments compared a wide range of policies and seeds. One 
 
 ## 15. Controls, saves and limitations
 
+- **Title menu:** choose a new game, load an existing save, resume an in-memory game, access settings or read introductory help. Returning via Menu pauses the current session. Replacing a live session requires confirmation.
 - **Step day:** settle one day and pause.
 - **Pause / 1× / 2× / 4×:** stop time or automatically settle every four, two or one real-world seconds respectively. The clock does not replay a backlog of days.
 - **Save / Load:** save the full versioned command journal and reconstruct the same session, including deterministic market history, equipment, trades and scenario outcome. Loading pauses time. There is one active save slot per configured path; Save replaces it. Do not rely on an autosave.

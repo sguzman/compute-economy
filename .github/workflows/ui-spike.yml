@@ -40,7 +40,7 @@ jobs:
                 if [ "$density" != standard ]; then args="$args --$density"; fi
                 xvfb-run -a -s "-screen 0 ${size}x24" bash -e -c '
                   export LIBGL_ALWAYS_SOFTWARE=1
-                  target/debug/compute-economy-ui-spike $1 &
+                  target/debug/compute-economy-ui-spike --direct-play $1 &
                   pid=$!
                   trap "kill $pid 2>/dev/null || true" EXIT
                   bash ../../scripts/capture-ui.sh "$pid" "$2"
@@ -71,7 +71,7 @@ jobs:
       - name: Emit compact archival evidence
         working-directory: spikes/eframe
         run: |
-          for name in 1280x720-dark-standard 1920x1080-light-standard interaction-after small-hq small-Operations small-Markets small-Finance small-Companies small-News small-Mission shock-active shock-outcome consolidation-owned consolidation-outcome; do
+          for name in title-menu new-game-menu small-title lesson-review 1280x720-dark-standard 1920x1080-light-standard interaction-after small-hq small-Operations small-Markets small-Finance small-Companies small-News small-Mission shock-active shock-outcome consolidation-owned consolidation-outcome; do
             convert "screenshots/$name.png" -resize 960x540 -quality 82 "/tmp/$name.jpg"
             sha256sum "/tmp/$name.jpg"
             base64 -w 2048 "/tmp/$name.jpg" | sed "s/^/ARCHIVE:$name:/"
@@ -110,7 +110,7 @@ jobs:
         run: |
           xvfb-run -a -s '-screen 0 1280x720x24' bash -e -c '
             export LIBGL_ALWAYS_SOFTWARE=1
-            target/debug/compute-economy-ui-spike > forge-overview.log 2>&1 &
+            target/debug/compute-economy-ui-spike --direct-play > forge-overview.log 2>&1 &
             pid=$!
             trap "kill $pid 2>/dev/null || true" EXIT
             bash ../../scripts/capture-ui.sh "$pid" forge-overview.png

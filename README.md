@@ -7,6 +7,7 @@ Working title for a grounded, premium 2D strategy game about the contemporary co
 - **[Player manual — learn how to play](docs/PLAYER_MANUAL.md)**
 - [Game design](docs/DESIGN.md)
 - [Campaigns and release gates](docs/ROADMAP.md)
+- [Front-end and audio production campaigns](docs/C06_FRONTEND_AUDIO.md)
 - [Art direction](docs/ART.md)
 - [Project handoff](PROJECT_STATE.md)
 - [Agent workflow](AGENTS.md)
