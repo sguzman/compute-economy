@@ -100,3 +100,6 @@ At 0cae094, graphical run 48193272189 and Forge core lane passed; Cargo core lan
 
 ## C03 shared market verified / cryptocurrency increment
 Core 48195519615 and UI 48195519593 passed on cdec6e8. Added shared daily coin issuance cap (100), proportional competition/difficulty, immediate reward sale at benchmark coin price, prior-work dilution estimate for adaptive rival, per-firm rewards and conservation tests. Standalone Business unchanged. No coin holding/trading, explicit blockchain or native integration. Rates provisional. CI pending. Next verify and then implement remaining crypto inventory/price behavior as needed within scope, followed by AI agents, finance/acquisitions, news and stress evidence. Keep context output compact; C02 owner review remains pending.
+
+## C03 mining CI correction
+Run 48196387716 on 9c490ac: Forge passed; Cargo stopped at a single rustfmt line wrap. Corrected precisely as CI reported. UI run 48196387665 still running at check. Rerun pending; next verify before extending cryptocurrency mechanics. No human action. Keep responses and tool output compact.

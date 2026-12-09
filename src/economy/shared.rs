@@ -164,7 +164,8 @@ impl World {
                 // Business::advance uses the firm's awarded quota, not the
                 // economy-wide demand. The report benchmark retains total demand.
                 firm.market.inference_demand = quotas[index];
-                settlements[index] = Some(firm.advance_with_mining_reward(Some(coin_rewards[index]))?);
+                settlements[index] =
+                    Some(firm.advance_with_mining_reward(Some(coin_rewards[index]))?);
             }
         }
         let report = WorldReport {
