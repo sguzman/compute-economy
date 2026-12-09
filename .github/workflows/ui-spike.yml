@@ -18,6 +18,8 @@ jobs:
             ~/.cargo/git
             spikes/eframe/target
           key: ui-eframe-${{ runner.os }}-${{ hashFiles('spikes/eframe/Cargo.toml', 'spikes/eframe/Cargo.lock', 'rust-toolchain.toml') }}
+      - name: Validate native QA shell syntax
+        run: bash -n scripts/ui-interaction-qa.sh && bash -n scripts/ui-small-qa.sh && bash -n scripts/capture-ui.sh
       - name: Build reference candidate
         working-directory: spikes/eframe
         run: cargo build --locked
