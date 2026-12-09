@@ -551,12 +551,13 @@ impl Dashboard {
                             ui.small("Unsaved progress will be discarded only when you start a new game.");
                         }
                         let mut selected = None;
-                        for (mode, name, detail, action) in [
+                        let entries = [
                             (Mode::Bootstrap, "01 / Bootstrap", "$10,000 · 30 days · empty facility. Build profitable compute capacity.", "menu-bootstrap"),
                             (Mode::MarketShock, "02 / Market Shock", "$3,000 equity · 40 days. Survive an energy and revenue crisis.", "menu-shock"),
                             (Mode::Consolidation, "03 / Consolidation", "$18,000 equity · 180 days. Acquire a rival and recover equity.", "menu-consolidation"),
                             (Mode::Sandbox, "∞ / Sandbox", "$10,000 equity · no deadline. Learn with an operating facility.", "menu-sandbox"),
-                        ] {
+                        ];
+                        let mut card = |ui: &mut egui::Ui, (mode, name, detail, action): (Mode, &str, &str, &str)| {
                             controls::panel(ui, |ui| {
                                 ui.heading(name);
                                 ui.label(detail);
@@ -564,6 +565,15 @@ impl Dashboard {
                                 self.trace_control(ui, &button, action);
                                 if button.clicked() { selected = Some(mode); }
                             });
+                        };
+                        if ui.available_width() >= 660.0 {
+                            for pair in entries.chunks(2) {
+                                ui.columns(2, |cols| {
+                                    for (col, entry) in cols.iter_mut().zip(pair) { card(col, *entry); }
+                                });
+                            }
+                        } else {
+                            for entry in entries { card(ui, entry); }
                         }
                         if let Some(mode) = selected { self.start_mode(mode); }
                     }
