@@ -381,7 +381,7 @@ impl Dashboard {
                 self.trace_control(ui, &button, trace);
                 if button.clicked() { selected = Some(mode); }
             });
-        };        };
+        };
         if ui.available_width() >= 700.0 {
             for pair in entries.chunks(2) {
                 ui.columns(2, |cols| {
