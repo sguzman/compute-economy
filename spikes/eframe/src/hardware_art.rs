@@ -4,7 +4,8 @@ use eframe::egui::{self, Color32, Pos2, Shape, Stroke};
 
 pub fn draw(ui: &mut egui::Ui, tier: Hardware, theme: Theme) {
     let width = ui.available_width().min(200.0);
-    if width < 40.0 {
+    // Keep all three projected faces positive even in extremely narrow layouts.
+    if width < 80.0 {
         return;
     }
     let (response, painter) = ui.allocate_painter(egui::vec2(width, 34.0), egui::Sense::hover());
