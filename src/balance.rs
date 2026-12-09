@@ -65,9 +65,7 @@ impl Case {
             Allocation::Split => 50,
             Allocation::Forecast => [0, 50, 100]
                 .into_iter()
-                .max_by_key(|&p| {
-                    OperatingPlan::estimate(world, p).unwrap().expected_earnings
-                })
+                .max_by_key(|&p| OperatingPlan::estimate(world, p).unwrap().expected_earnings)
                 .unwrap(),
         };
         world.allocate(allocation).unwrap();
@@ -83,9 +81,8 @@ impl Case {
             let revenue = i128::from(r.mining_revenue)
                 + i128::from(r.inference_revenue)
                 + i128::from(r.agent_revenue);
-            let costs = i128::from(r.energy_cost)
-                + i128::from(r.agent_cost)
-                + i128::from(r.depreciation);
+            let costs =
+                i128::from(r.energy_cost) + i128::from(r.agent_cost) + i128::from(r.depreciation);
             let margin = revenue - costs;
             profit += margin;
             totals.days += 1;
@@ -160,10 +157,7 @@ pub fn report() {
         }
         assert_eq!(
             t.net,
-            t.mining + t.inference + t.agent_revenue
-                - t.energy
-                - t.agent_cost
-                - t.depreciation
+            t.mining + t.inference + t.agent_revenue - t.energy - t.agent_cost - t.depreciation
         );
         println!(
             "C05_FACTOR {:?} {:?} {:?} agents={} fixed={} trials={} survivors={} profitable={} days={} positive_days={} net={} cash={} mining={} inference={} agent_revenue={} energy={} agent_cost={} depreciation={} jobs={} requested={} coins={} work={} min={} max={}",
