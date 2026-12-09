@@ -61,3 +61,6 @@ Typed deterministic events record actual acquisitions, expansions, insolvencies,
 ## Twelfth increment: integrated strategy baseline
 
 The existing headless executable now runs a reproducible comparison before its legacy demonstration. Five fixed strategies, 64 seeds each, 365-day horizon or terminal insolvency, starting equity $20,000, two balanced hardware units. Policies differ in region, allocation, agents, leverage/coin retention or acquisition. Each trial repeats the exact actions in a cloned world and checks equality after every settlement. Assert per-firm accounting, nonnegative cash/inventory/liabilities, equipment book reconciliation, regional grid ceilings, finite inference demand and coin issuance, global coin conservation and bounded news. Report survival, positive group net assets relative to opening capital, settled days, mean ending group net assets and parent cash, event/expansion counts and dividends. Comparisons are illustrative, not optimal strategies or final balance. Measured results will be captured from CI after execution.
+
+## Baseline outcome
+See [C03_BASELINE.md](C03_BASELINE.md). Identical verified Cargo/Forge results, 320 completed trials, zero profitable trials. C03 technical exit satisfied; tuning deferred to C05 with explicit viability concern.
