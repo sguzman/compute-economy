@@ -111,11 +111,11 @@ impl World {
         }
         let mut updated = self.clone();
         let day = updated.day.checked_add(1).ok_or(Error::Overflow)?;
-        for (firm, policy) in updated.firms[1..].iter_mut().zip([
-            Policy::Mining,
-            Policy::Inference,
-            Policy::Adaptive,
-        ]) {
+        for (firm, policy) in
+            updated.firms[1..]
+                .iter_mut()
+                .zip([Policy::Mining, Policy::Inference, Policy::Adaptive])
+        {
             if !firm.insolvent() {
                 let allocation = match policy {
                     Policy::Mining => 100,
@@ -157,7 +157,11 @@ impl World {
             benchmark: self.benchmark,
             settlements,
             inference_requested: requests.iter().sum(),
-            inference_served: settlements.iter().flatten().map(|r| r.inference_units).sum(),
+            inference_served: settlements
+                .iter()
+                .flatten()
+                .map(|r| r.inference_units)
+                .sum(),
         };
         updated.day = day;
         updated.benchmark = next_market(&mut updated.rng);
