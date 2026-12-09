@@ -54,6 +54,7 @@ struct Dashboard {
     day: u64,
     notice: String,
     applied: Option<Preferences>,
+    applied_zoom: Option<f32>,
     qa_trace: bool,
     facility_textures: std::collections::HashMap<&'static str, Option<egui::TextureHandle>>,
 }
@@ -95,6 +96,7 @@ impl Dashboard {
             day: 0,
             notice: String::new(),
             applied: None,
+            applied_zoom: None,
             qa_trace: args.iter().any(|arg| arg == "--qa-trace"),
             facility_textures: Default::default(),
         }
@@ -244,7 +246,7 @@ impl Dashboard {
             Mode::MarketShock => ("CAMPAIGN / 02", "Survive the market shock", "40 days · energy surge, weaker coin prices and AI demand"),
             Mode::Consolidation => ("CAMPAIGN / 03", "Build a sustainable group", "180 days · acquire a competitor and recover the investment"),
         };
-        let content_width = ui.available_width().min(ui.clip_rect().width()).min(1200.0);
+        let content_width = ui.available_width().min(ui.clip_rect().width()).min(1440.0);
         ui.set_max_width(content_width);
         self.section(ui, tag, title, briefing);
         if content_width >= 1080.0 {
@@ -471,7 +473,10 @@ impl Dashboard {
             self.trace_control(&cols[1], &agent_slider, "agent-slider");
             if agent_slider.changed() {
                 self.notice = match self.session.apply(Command::Agents(slots)) {
-                    Ok(()) => format!("Agent subscription updated to {slots} slots"),
+                    Ok(()) => {
+                        if self.qa_trace { eprintln!("qa-fader-agents: {slots}"); }
+                        format!("Agent subscription updated to {slots} slots")
+                    },
                     Err(err) => format!("{err:?}"),
                 };
             }
@@ -568,16 +573,24 @@ impl Dashboard {
             controls::metric(&mut cols[0], "COIN INVENTORY", format!("{coins} coins"), "Held on the balance sheet");
             cols[0].label(format!("Market value {} · Cost basis {}", money(market_value), money(book.into())));
             controls::signal(&mut cols[0], format!("UNREALIZED {}", money(market_value - i128::from(book))), market_value >= i128::from(book));
-            if cols[0].add_enabled_ui(enabled, |ui| controls::toggle(ui, &mut retain, "Retain mined coins")).inner.changed() {
+            let toggle = cols[0].add_enabled_ui(enabled, |ui| controls::toggle(ui, &mut retain, "Retain mined coins")).inner;
+            self.trace_control(&cols[0], &toggle, "retain-coins");
+            if toggle.changed() {
                 self.notice = match self.session.apply(Command::Retain(retain)) {
-                    Ok(()) => if retain { "Mining rewards retained as coin inventory".into() } else { "Mining rewards automatically sold".into() },
+                    Ok(()) => {
+                        if self.qa_trace { eprintln!("qa-retain: {retain}"); }
+                        if retain { "Mining rewards retained as coin inventory".into() } else { "Mining rewards automatically sold".into() }
+                    },
                     Err(err) => format!("{err:?}"),
                 };
             }
             cols[0].small("Retained coins do not pay electricity bills until sold.");
             cols[1].heading("Exchange order");
             cols[1].label(format!("Available supply {supply} · Quote {}", money(price.into())));
-            controls::stepper(&mut cols[1], &mut self.trade_quantity, 1_000_000, 10, "ORDER QUANTITY");
+            let (minus, plus) = controls::stepper(&mut cols[1], &mut self.trade_quantity, 1_000_000, 10, "ORDER QUANTITY");
+            self.trace_control(&cols[1], &minus, "coin-minus");
+            self.trace_control(&cols[1], &plus, "coin-plus");
+            if self.qa_trace && (minus.clicked() || plus.clicked()) { eprintln!("qa-order-quantity: {}", self.trade_quantity); }
             let n = self.trade_quantity;
             let value = i128::from(n) * i128::from(price);
             cols[1].label(format!("Order value {}", money(value)));
@@ -630,7 +643,10 @@ impl Dashboard {
             controls::meter(&mut cols[1], a.debt() as f32 / limit.max(1) as f32, format!("Credit utilization {:.0}%", 100.0 * a.debt() as f32 / limit.max(1) as f32));
             controls::metric(&mut cols[1], "UNDRAWN CREDIT", money(available.into()), "Available principal");
             cols[1].label(format!("Current daily interest {}", money(i128::from((a.debt() + 1999) / 2000))));
-            controls::stepper(&mut cols[1], &mut self.loan_dollars, 25_000, 100, "ORDER AMOUNT / USD");
+            let (minus, plus) = controls::stepper(&mut cols[1], &mut self.loan_dollars, 25_000, 100, "ORDER AMOUNT / USD");
+            self.trace_control(&cols[1], &minus, "loan-minus");
+            self.trace_control(&cols[1], &plus, "loan-plus");
+            if self.qa_trace && (minus.clicked() || plus.clicked()) { eprintln!("qa-loan-order: {}", self.loan_dollars); }
             let amount = self.loan_dollars * 100;
             let borrow = cols[1].add_enabled(enabled && available >= amount, Control::new(format!("Borrow {}", money(amount.into()))).primary());
             self.trace_control(&cols[1], &borrow, "borrow");
@@ -878,7 +894,7 @@ impl Dashboard {
         let three_columns = ui.available_width() >= 870.0;
         let next = match view.capacity { ..=0 => 1, 1..=29 => 30, 30..=119 => 120, _ => 120 };
         ui.horizontal_wrapped(|ui| {
-            ui.label(egui::RichText::new("HEADQUARTERS").monospace().small().color(color(p.accent)));
+            ui.label(egui::RichText::new("HEADQUARTERS / FACILITY CONTROL").monospace().small().color(color(p.accent)));
             ui.label(egui::RichText::new(format!("REGION / {:?}", self.session.world().firms()[0].region())).monospace().small().weak());
         });
         ui.columns(3, |cols| {
@@ -918,10 +934,14 @@ impl Dashboard {
                         ui.strong(format!("Mine {}%", self.allocation));
                         ui.strong(format!("AI {}%", 100 - self.allocation));
                     });
-                    if cols[1].add_enabled(enabled, controls::Fader::new(&mut self.allocation, 100, "%")).changed() {
+                    let fader = cols[1].add_enabled(enabled, controls::Fader::new(&mut self.allocation, 100, "%"));
+                    self.trace_control(&cols[1], &fader, "allocation-fader");
+                    if fader.changed() {
                         if let Err(err) = self.session.apply(Command::Allocate(self.allocation)) {
                             self.allocation = self.session.allocation();
                             self.notice = format!("{err:?}");
+                        } else if self.qa_trace {
+                            eprintln!("qa-fader-allocation: {}", self.allocation);
                         }
                     }
                     cols[1].horizontal_wrapped(|ui| {
@@ -949,7 +969,7 @@ impl Dashboard {
                         if let Ok(plan) = OperatingPlan::estimate(self.session.world(), self.allocation) {
                             cols[1].separator();
                             cols[1].label(egui::RichText::new("NEXT CLOSE / ESTIMATE").monospace().color(color(p.accent)));
-                            controls::signal(&mut cols[1], money(plan.expected_earnings), plan.expected_earnings >= 0);
+                            cols[1].label(egui::RichText::new(money(plan.expected_earnings)).size(26.0).strong().color(color(match (self.prefs.theme, plan.expected_earnings >= 0) { (Theme::Dark, true) => 0x82d9b1, (Theme::Light, true) => 0x176b49, (Theme::Dark, false) => 0xffaa91, (Theme::Light, false) => 0xa83226 })));
                             cols[1].small(format!("Revenue {} · Costs {}", money(plan.expected_revenue), money(plan.expense)));
                             cols[1].label(format!("{} coins · {} AI jobs", plan.coin_rewards, plan.inference_jobs));
                             cols[1].small("Current quotes and rival policies; agent earnings use expected reliability. Not guaranteed cash income.");
@@ -1011,6 +1031,14 @@ impl Dashboard {
 
 impl eframe::App for Dashboard {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        // Scale logical type and controls with the window, preserving the compact
+        // 960x540 target. Undo current zoom when measuring viewport width.
+        let native_width = ctx.screen_rect().width() * ctx.zoom_factor();
+        let zoom = if native_width >= 1700.0 { 1.25 } else if native_width >= 1400.0 { 1.10 } else { 1.0 };
+        if self.applied_zoom != Some(zoom) {
+            ctx.set_zoom_factor(zoom);
+            self.applied_zoom = Some(zoom);
+        }
         self.apply_style(ctx);
         self.tick(ctx);
         egui::TopBottomPanel::top("toolbar").show(ctx, |ui| {
@@ -1066,10 +1094,16 @@ impl eframe::App for Dashboard {
                     };
                 }
                 ui.separator();
-                controls::select(ui, &mut self.prefs.theme, Theme::Dark, "Dark");
-                controls::select(ui, &mut self.prefs.theme, Theme::Light, "Light");
+                for (theme, label) in [(Theme::Dark, "Dark"), (Theme::Light, "Light")] {
+                    let response = controls::select(ui, &mut self.prefs.theme, theme, label);
+                    self.trace_control(ui, &response, &format!("theme-{label}"));
+                    if self.qa_trace && response.changed() { eprintln!("qa-theme: {theme:?}"); }
+                }
                 for (density, label) in [(Density::Compact, "C"), (Density::Standard, "S"), (Density::Comfortable, "L")] {
-                    controls::select(ui, &mut self.prefs.density, density, label).on_hover_text(format!("{density:?} density"));
+                    let response = controls::select(ui, &mut self.prefs.density, density, label);
+                    self.trace_control(ui, &response, &format!("density-{label}"));
+                    if self.qa_trace && response.changed() { eprintln!("qa-density: {density:?}"); }
+                    response.on_hover_text(format!("{density:?} density"));
                 }
             });
         });

@@ -205,6 +205,9 @@ impl egui::Widget for Fader<'_> {
                 *self.value = (((pos.x - track.left()) / track.width()).clamp(0.0, 1.0)
                     * f32::from(self.max)).round() as u8;
             }
+            if response.clicked() || response.drag_started() {
+                response.request_focus();
+            }
             if response.has_focus() {
                 if ui.input(|i| i.key_pressed(egui::Key::ArrowLeft)) {
                     *self.value = self.value.saturating_sub(1);
@@ -249,18 +252,21 @@ pub fn toggle(ui: &mut egui::Ui, value: &mut bool, label: &str) -> egui::Respons
     response
 }
 
-pub fn stepper(ui: &mut egui::Ui, value: &mut i64, max: i64, step: i64, label: &str) {
+pub fn stepper(ui: &mut egui::Ui, value: &mut i64, max: i64, step: i64, label: &str) -> (egui::Response, egui::Response) {
     ui.label(egui::RichText::new(label).monospace().small());
     ui.horizontal_wrapped(|ui| {
-        if ui.add_enabled(*value > 1, Control::new(format!("−{step}"))).clicked() {
+        let minus = ui.add_enabled(*value > 1, Control::new(format!("−{step}")));
+        if minus.clicked() {
             *value = value.saturating_sub(step).max(1);
         }
         // Retain exact typed entry and drag adjustment in the center field.
         ui.add(egui::DragValue::new(value).range(1..=max).speed(1.0));
-        if ui.add_enabled(*value < max, Control::new(format!("+{step}"))).clicked() {
+        let plus = ui.add_enabled(*value < max, Control::new(format!("+{step}")));
+        if plus.clicked() {
             *value = value.saturating_add(step).min(max);
         }
-    });
+        (minus, plus)
+    }).inner
 }
 
 pub fn panel<R>(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui) -> R) -> R {

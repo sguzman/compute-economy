@@ -23,3 +23,6 @@ V01 core 48404933552/UI 48404933682 passed, native wins day7/30/89. Screens insp
 
 ## V02 accepted functionally / V03 submitted
 V02 core 48406226827/UI 48406226995 passed; native wins 7/30/89. Inspected all seven small screenshots: clipping corrected, controls visible; still requires visual differentiation. V03 adds primary/danger actions, structured metric hierarchy, HQ summary, compact mission cards, quote panels, rival metrics and news typography. No gameplay changes. Verification and owner approval pending. Explicit fader/stepper keyboard and pointer testing still outstanding.
+
+## V03 verification and final input pass
+Core 48409446438/UI 48409446463 passed on 24e185d; all wins and small-window smoke. Screens confirm compact scenario grid and financial hierarchy; large-window use remains weak. Added responsive zoom for large logical widths, wider mission composition, prominent earnings signal, explicit input acceptance tests for faders/keyboard, toggles/steppers/theme/density. Pending CI. No owner acceptance or audio/art implementation yet.

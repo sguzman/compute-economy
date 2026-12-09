@@ -62,6 +62,49 @@ click_control load
 expect '^qa-load: 2 debt 50000 samples 3$'
 echo 'Native save/load restored day, debt and cash history.'
 
+# Instrumentation acceptance: operate the custom controls, not just presets.
+click_control loan-plus
+expect '^qa-loan-order: 600$'
+click_control loan-minus
+expect '^qa-loan-order: 500$'
+click_control page-Markets
+click_control coin-plus
+expect '^qa-order-quantity: 20$'
+click_control coin-minus
+expect '^qa-order-quantity: 10$'
+click_control retain-coins
+expect '^qa-retain: true$'
+click_control retain-coins
+expect '^qa-retain: false$'
+click_control page-Operations
+click_control agent-slider
+expect '^qa-fader-agents: [1-9][0-9]*$'
+agent=$(awk '$1=="qa-fader-agents:" {last=$2} END {print last}' "$log")
+cursor=$(wc -l < "$log")
+xdotool key Left
+expect "^qa-fader-agents: $((agent-1))$"
+click_control agents-0
+expect '^qa-agents: 0$'
+click_control page-Overview
+click_control allocation-fader
+expect '^qa-fader-allocation: [1-9][0-9]*$'
+allocation=$(awk '$1=="qa-fader-allocation:" {last=$2} END {print last}' "$log")
+cursor=$(wc -l < "$log")
+xdotool key Left
+expect "^qa-fader-allocation: $((allocation-1))$"
+click_control allocate-50
+expect '^qa-allocation: 50$'
+click_control theme-Light
+expect '^qa-theme: Light$'
+click_control density-S
+expect '^qa-density: Standard$'
+bash ../../scripts/capture-ui.sh "$pid" screenshots/controls-light.png
+click_control theme-Dark
+expect '^qa-theme: Dark$'
+click_control density-C
+expect '^qa-density: Compact$'
+echo 'Native custom faders, keyboard adjustment, toggles, steppers, theme and density verified.'
+
 click_control page-Mission
 click_control confirm-restart
 click_control start-bootstrap
