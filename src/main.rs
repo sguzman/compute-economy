@@ -3,6 +3,7 @@ use compute_economy::economy::{Business, Hardware};
 fn main() {
     compute_economy::stress::report();
     compute_economy::balance::report();
+    compute_economy::capital::report();
 
     let mut firm = Business::new(1_000_000, 42).expect("valid starting capital");
     firm.buy(Hardware::Balanced, 2)

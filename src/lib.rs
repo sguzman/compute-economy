@@ -1,5 +1,6 @@
 //! Minimal balanced-ledger kernel; amounts are integer cents.
 pub mod balance;
+pub mod capital;
 pub mod economy;
 pub mod presentation;
 pub mod session;
