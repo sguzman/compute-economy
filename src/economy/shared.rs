@@ -26,6 +26,7 @@ pub struct WorldReport {
     pub mining_work: i64,
     pub coins_issued: i64,
     pub coin_rewards: [i64; FIRM_COUNT],
+    pub dividends: [i64; FIRM_COUNT],
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,6 +37,8 @@ pub struct World {
     previous_mining_work: i64,
     exchange_coins: i64,
     firms: [Business; FIRM_COUNT],
+    owned: [bool; FIRM_COUNT],
+    acquisition_costs: [i64; FIRM_COUNT],
 }
 
 fn regional_market(benchmark: Market, region: PowerRegion) -> Market {
@@ -88,6 +91,8 @@ impl World {
             previous_mining_work: 0,
             exchange_coins: INITIAL_EXCHANGE_COINS,
             firms,
+            owned: [true, false, false, false],
+            acquisition_costs: [0; FIRM_COUNT],
         })
     }
 
@@ -101,6 +106,69 @@ impl World {
 
     pub fn firms(&self) -> &[Business; FIRM_COUNT] {
         &self.firms
+    }
+
+    pub fn owns(&self, index: usize) -> bool {
+        self.owned.get(index).copied().unwrap_or(false)
+    }
+
+    /// Cash plus resale equipment and coin value, less liabilities, with a
+    /// modest control premium. External shareholders receive the price.
+    pub fn valuation(&self, index: usize) -> Result<i64, Error> {
+        let firm = self.firms.get(index).ok_or(Error::InvalidCompany)?;
+        let accounts = firm.accounts();
+        let equipment: i128 = [Hardware::Entry, Hardware::Balanced, Hardware::Efficient]
+            .into_iter()
+            .map(|tier| i128::from(firm.inventory(tier).resale_cents))
+            .sum();
+        let coins = i128::from(firm.coins()) * i128::from(self.benchmark.mining_cents_per_unit);
+        let net = i128::from(accounts.cash()) + equipment + coins
+            - i128::from(accounts.debt())
+            - i128::from(accounts.payable());
+        i64::try_from((net.max(0) * 110 / 100).max(10_000)).map_err(|_| Error::Overflow)
+    }
+
+    pub fn acquire(&mut self, index: usize) -> Result<i64, Error> {
+        if index == 0 || index >= FIRM_COUNT {
+            return Err(Error::InvalidCompany);
+        }
+        if self.owned[index] {
+            return Err(Error::AlreadyOwned);
+        }
+        if self.firms[0].insolvent() || self.firms[index].insolvent() {
+            return Err(Error::Insolvent);
+        }
+        let price = self.valuation(index)?;
+        if self.firms[0].accounts.cash < price {
+            return Err(Error::InsufficientCash);
+        }
+        let investment = super::add(self.firms[0].accounts.investment, price)?;
+        self.firms[0].accounts.cash -= price;
+        self.firms[0].accounts.investment = investment;
+        self.owned[index] = true;
+        self.acquisition_costs[index] = price;
+        Ok(price)
+    }
+
+    /// Parent book equity plus subsidiary book equity, eliminating the
+    /// acquisition carrying value. No goodwill revaluation is implied.
+    pub fn group_net_assets(&self) -> i128 {
+        let equity = |firm: &Business| {
+            let a = firm.accounts();
+            i128::from(a.cash())
+                + i128::from(a.equipment())
+                + i128::from(a.coin_book())
+                + i128::from(a.investment())
+                - i128::from(a.debt())
+                - i128::from(a.payable())
+        };
+        let mut total = equity(&self.firms[0]);
+        for index in 1..FIRM_COUNT {
+            if self.owned[index] {
+                total += equity(&self.firms[index]) - i128::from(self.acquisition_costs[index]);
+            }
+        }
+        total
     }
 
     pub fn buy(&mut self, tier: Hardware, count: i64) -> Result<(), Error> {
@@ -217,6 +285,30 @@ impl World {
                     Some(firm.advance_with_mining_reward(Some(coin_rewards[index]))?);
             }
         }
+        // Only positive daily cash surplus is distributable; preserve a
+        // $1,000 subsidiary reserve. External owners receive no modeled dividend.
+        let mut dividends = [0; FIRM_COUNT];
+        for index in 1..FIRM_COUNT {
+            if updated.owned[index]
+                && !updated.firms[index].insolvent()
+                && !updated.firms[0].insolvent()
+            {
+                let firm = &mut updated.firms[index];
+                if let Some(settlement) = settlements[index] {
+                    let surplus = settlement.cash - self.firms[index].accounts.cash;
+                    let dividend = (surplus.max(0) / 2).min((firm.accounts.cash - 100_000).max(0));
+                    firm.accounts.cash -= dividend;
+                    firm.accounts.distributions =
+                        super::add(firm.accounts.distributions, dividend)?;
+                    dividends[index] = dividend;
+                }
+            }
+        }
+        let dividend_income = dividends.iter().sum();
+        updated.firms[0].accounts.cash =
+            super::add(updated.firms[0].accounts.cash, dividend_income)?;
+        updated.firms[0].accounts.revenue =
+            super::add(updated.firms[0].accounts.revenue, dividend_income)?;
         let report = WorldReport {
             day,
             benchmark: self.benchmark,
@@ -224,6 +316,7 @@ impl World {
             mining_work: mining.iter().sum(),
             coins_issued: coin_rewards.iter().sum(),
             coin_rewards,
+            dividends,
             inference_requested: requests.iter().sum(),
             inference_served: settlements
                 .iter()
@@ -257,6 +350,48 @@ mod tests {
         assert_eq!(distribute([10; 4], 3, 0), [1, 1, 1, 0]);
         assert_eq!(distribute([10; 4], 3, 1), [0, 1, 1, 1]);
         assert_eq!(distribute([0; 4], 0, 0), [0; 4]);
+    }
+
+    #[test]
+    fn acquisition_preserves_books_and_eliminates_parent_investment() {
+        let mut world = World::new(3_000_000, 42, PowerRegion::Standard).unwrap();
+        let price = world.valuation(2).unwrap();
+        let cash = world.firms()[0].accounts().cash();
+        let subsidiary = world.firms()[2].clone();
+        assert_eq!(world.acquire(2).unwrap(), price);
+        assert!(world.owns(2));
+        assert_eq!(world.firms()[2], subsidiary);
+        assert_eq!(world.firms()[0].accounts().cash(), cash - price);
+        assert_eq!(world.firms()[0].accounts().investment(), price);
+        assert_eq!(
+            world.group_net_assets(),
+            i128::from(cash - price + 1_000_000)
+        );
+        let before = world.clone();
+        assert_eq!(world.acquire(2), Err(Error::AlreadyOwned));
+        assert_eq!(world.acquire(0), Err(Error::InvalidCompany));
+        assert_eq!(world.acquire(FIRM_COUNT), Err(Error::InvalidCompany));
+        assert_eq!(world, before);
+        world.benchmark.power_cents_per_kwh = 5;
+        world.benchmark.inference_cents_per_unit = 20;
+        world.benchmark.inference_demand = 100;
+        let report = world.advance().unwrap();
+        assert!(report.dividends[2] > 0);
+        assert_eq!(report.dividends[1], 0);
+        assert_eq!(report.dividends[3], 0);
+        assert_eq!(
+            world.firms()[0].accounts().cash(),
+            cash - price + report.dividends[2]
+        );
+        assert!(world.firms().iter().all(|firm| firm.accounts().balanced()));
+    }
+
+    #[test]
+    fn unaffordable_acquisition_is_atomic() {
+        let mut world = World::new(1_000, 42, PowerRegion::Standard).unwrap();
+        let before = world.clone();
+        assert_eq!(world.acquire(1), Err(Error::InsufficientCash));
+        assert_eq!(world, before);
     }
 
     #[test]

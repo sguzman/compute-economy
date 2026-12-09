@@ -144,8 +144,10 @@ pub struct Accounts {
     equipment: i64,
     coin_book: i64,
     debt: i64,
+    investment: i64,
     payable: i64,
     opening_equity: i64,
+    distributions: i64,
     revenue: i64,
     expense: i64,
 }
@@ -163,6 +165,10 @@ impl Accounts {
         self.coin_book
     }
 
+    pub fn investment(&self) -> i64 {
+        self.investment
+    }
+
     pub fn debt(&self) -> i64 {
         self.debt
     }
@@ -176,11 +182,15 @@ impl Accounts {
     }
 
     pub fn balanced(&self) -> bool {
-        i128::from(self.cash) + i128::from(self.equipment) + i128::from(self.coin_book)
+        i128::from(self.cash)
+            + i128::from(self.equipment)
+            + i128::from(self.coin_book)
+            + i128::from(self.investment)
             == i128::from(self.payable)
                 + i128::from(self.debt)
                 + i128::from(self.opening_equity)
                 + self.profit()
+                - i128::from(self.distributions)
     }
 }
 
@@ -268,8 +278,10 @@ impl Business {
                 equipment: 0,
                 coin_book: 0,
                 debt: 0,
+                investment: 0,
                 payable: 0,
                 opening_equity: capital,
+                distributions: 0,
                 revenue: 0,
                 expense: 0,
             },

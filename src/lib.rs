@@ -22,6 +22,8 @@ pub enum Error {
     AgentLimitExceeded,
     CreditLimitExceeded,
     RepaymentExceedsDebt,
+    InvalidCompany,
+    AlreadyOwned,
 }
 
 impl Ledger {

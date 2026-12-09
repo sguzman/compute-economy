@@ -118,3 +118,6 @@ Forge core and UI passed on 38ee5ef (48201050810 and 48201050789); Cargo stopped
 
 ## C03 agents verified / debt financing
 Core 48205229558 and UI 48205229574 passed on e1e684e. Added bounded credit, principal accounting, repayment, daily interest and default treatment, World commands and debt-aware overview. Two tests; CI pending. Provisional credit limit and rate; no maturity or rescue/loan restructuring. Next verify then company valuation/acquisitions and rival adoption, causal news, stress report. C02 owner QA remains pending. No human action.
+
+## C03 financing verified / acquisitions
+Core 48208245906 and UI 48208246148 passed on bd7320a. Added company valuation, purchase from external shareholders, parent investment accounting, independent subsidiary operations and dividends, group net assets, ownership guards and acquisition tests. Provisional valuation and dividend rules; no divestiture, impairment or subsidiary controls. CI pending. Next verify, implement rival adoption/expansion, causal news and stress/balance report. No human action. C02 owner review remains pending.
