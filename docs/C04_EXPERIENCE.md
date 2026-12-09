@@ -17,3 +17,6 @@ Archive new native screenshots and verify time controls, pause, purchase, missio
 
 ## R2 increment 1
 Operations now compares actual spot/fixed prices and grid limits, exposes agent cost/outcomes and equipment resale feedback. Market desk shows 31 observed benchmark quotes (local chart scale; no predictions), portfolio market vs book value, variable trade quantities and visible reward retention. Treasury shows categorized balances, cash chart, adjustable credit amounts and interest. Companies show distinctive policy/status and acquisition review with projected parent cash; review pauses time and confirmation revalidates live price. Mission start sends player to HQ. Still needs screenshot verification, richer onboarding/outcome/news presentation and expanded interaction QA. No new economic rules; provisional art remains.
+
+## R2 increment 2
+Mission briefing now gives actionable steps, objective progress, deadline and terminal result; reset confirmation pauses the clock. Market wire categorizes actual news into companies, prices and competition, with implications for decisions, filter and empty state. Page-specific scrolling avoids inheriting a long feed offset on HQ. Treasury borrow checker correction applied after graphical CI failure; current build awaits CI. Small-window layout, all-screen screenshot evidence and expanded tests remain open.

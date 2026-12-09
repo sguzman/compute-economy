@@ -46,6 +46,7 @@ struct Dashboard {
     trade_quantity: i64,
     loan_dollars: i64,
     acquisition_target: Option<usize>,
+    news_filter: u8,
     prefs: Preferences,
     allocation: u8,
     day: u64,
@@ -83,6 +84,7 @@ impl Dashboard {
             trade_quantity: 10,
             loan_dollars: 500,
             acquisition_target: None,
+            news_filter: 0,
             page: Page::Overview,
             speed: Speed::Paused,
             next_day: None,
@@ -230,40 +232,77 @@ impl Dashboard {
     }
 
     fn mission(&mut self, ui: &mut egui::Ui) {
-        ui.heading("Mission control");
-        match self.session.mode() {
-            Mode::Sandbox => { ui.label("Sandbox · no required objective."); }
-            Mode::Bootstrap => {
-                ui.heading("Bootstrap / first profitable operation");
-                ui.label("Build at least 60 compute units and achieve a positive seven-day operating margin before day 30. Margin includes depreciation, energy, agent upkeep and interest; trades and dividends do not qualify.");
-                ui.label(format!("DAY {} / 30 · Capacity {} / 60", self.day, self.session.world().firms()[0].capacity().unwrap()));
-                ui.label(format!("Operating margin ({}/7 days): {}", self.session.margin_days(), money(self.session.operating_margin())));
-                ui.heading(match self.session.outcome() {
-                    Outcome::Active => "Mission active",
-                    Outcome::Won => "Mission complete",
-                    Outcome::Lost => "Mission failed",
+        self.section(ui, "CAMPAIGN / 01", "Build a profitable operation", "Bootstrap · 30 simulated days · low-cost electricity region");
+        let p = self.prefs.theme.palette();
+        if self.session.mode() == Mode::Bootstrap {
+            let capacity = self.session.world().firms()[0].capacity().unwrap();
+            let outcome = self.session.outcome();
+            let margin = self.session.operating_margin();
+            egui::Frame::new().fill(color(p.panel)).inner_margin(egui::Margin::same(14)).show(ui, |ui| {
+                ui.set_min_width(ui.available_width());
+                ui.label(egui::RichText::new(match outcome {
+                    Outcome::Active => "OPERATION IN PROGRESS",
+                    Outcome::Won => "OBJECTIVES ACHIEVED",
+                    Outcome::Lost => "MISSION FAILED",
+                }).monospace().color(color(p.accent)));
+                ui.heading(match outcome {
+                    Outcome::Active => format!("{} days remaining", 30_u64.saturating_sub(self.day)),
+                    Outcome::Won => "Your first profitable operation".into(),
+                    Outcome::Lost => if self.session.world().firms()[0].insolvent() { "The company became insolvent".into() } else { "Deadline reached".into() },
                 });
-            }
+                ui.add(egui::ProgressBar::new((self.day as f32 / 30.0).clamp(0.0,1.0)).text(format!("Day {} / 30", self.day)));
+                ui.separator();
+                ui.strong(format!("{} Install 60 compute units", if capacity >= 60 { "[DONE]" } else { "[OPEN]" }));
+                ui.add(egui::ProgressBar::new((capacity as f32 / 60.0).clamp(0.0,1.0)).text(format!("{capacity} / 60")));
+                ui.strong(format!("{} Positive trailing seven-day operating earnings", if self.session.margin_days() == 7 && margin > 0 { "[DONE]" } else { "[OPEN]" }));
+                ui.label(format!("{} / 7 settled days · {}", self.session.margin_days(), money(margin)));
+                ui.small("Includes depreciation, energy, agents and interest. Coin trades and dividends do not count.");
+                if outcome == Outcome::Active {
+                    if ui.button("Return to headquarters").clicked() { self.page = Page::Overview; }
+                } else {
+                    ui.label(format!("Final group equity: {}", money(self.session.world().group_net_assets())));
+                    ui.small("This run is complete. Save the result or start a new session below.");
+                }
+            });
+        } else {
+            ui.label("Sandbox is active. Start Bootstrap to play the guided challenge.");
         }
         ui.separator();
-        ui.label("Start a new session (unsaved progress will be discarded).");
-        let confirm = ui.checkbox(&mut self.confirm_restart, "I understand; replace current session");
+        ui.heading("Field guide");
+        for (number, title, detail) in [
+            ("01", "Install capacity", "Efficient equipment provides more compute per watt; compare the price and reserve cash for bills."),
+            ("02", "Select a workload", "Use HQ to allocate compute between mining and AI. Both markets are shared with rivals, so not all requested work is fulfilled."),
+            ("03", "Observe and adapt", "Step a day or run the clock. Review operating earnings, compare quotes and pause before committing capital."),
+        ] {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(egui::RichText::new(number).monospace().color(color(p.accent)));
+                ui.strong(title);
+                ui.label(detail);
+            });
+        }
+        ui.separator();
+        ui.heading("New session");
+        ui.label("Bootstrap: $10,000, empty facility, 30-day objective. Sandbox: $10,000, initial equipment, no deadline.");
+        let confirm = ui.checkbox(&mut self.confirm_restart, "Replace current session (unsaved progress discarded)");
         self.trace_control(ui, &confirm, "confirm-restart");
-        let start = ui.add_enabled(self.confirm_restart, egui::Button::new("Start Bootstrap"));
-        self.trace_control(ui, &start, "start-bootstrap");
-        if start.clicked() {
-            self.session = Session::bootstrap().unwrap();
-            self.reset_session_view();
-            self.page = Page::Overview;
-            if self.qa_trace { eprintln!("qa-bootstrap-start: {}", self.day); }
-        }
-        if ui.add_enabled(self.confirm_restart, egui::Button::new("Start Sandbox")).clicked() {
-            self.session = Session::new(1_000_000, 42, PowerRegion::Standard).unwrap();
-            self.session.apply(Command::Allocate(50)).unwrap();
-            self.session.apply(Command::Buy(Hardware::Balanced, 2)).unwrap();
-            self.reset_session_view();
-            self.page = Page::Overview;
-        }
+        if confirm.changed() && self.confirm_restart { self.set_speed(Speed::Paused); }
+        ui.horizontal_wrapped(|ui| {
+            let start = ui.add_enabled(self.confirm_restart, egui::Button::new("Start Bootstrap"));
+            self.trace_control(ui, &start, "start-bootstrap");
+            if start.clicked() {
+                self.session = Session::bootstrap().unwrap();
+                self.reset_session_view();
+                self.page = Page::Overview;
+                if self.qa_trace { eprintln!("qa-bootstrap-start: {}", self.day); }
+            }
+            if ui.add_enabled(self.confirm_restart, egui::Button::new("Start Sandbox")).clicked() {
+                self.session = Session::new(1_000_000, 42, PowerRegion::Standard).unwrap();
+                self.session.apply(Command::Allocate(50)).unwrap();
+                self.session.apply(Command::Buy(Hardware::Balanced, 2)).unwrap();
+                self.reset_session_view();
+                self.page = Page::Overview;
+            }
+        });
     }
 
     fn reset_session_view(&mut self) {
@@ -439,7 +478,8 @@ impl Dashboard {
         let firm = &self.session.world().firms()[0];
         let a = firm.accounts();
         let enabled = self.can_advance();
-        let available = firm.credit_limit() - a.debt();
+        let limit = firm.credit_limit();
+        let available = limit - a.debt();
         ui.columns(2, |cols| {
             cols[0].heading("Balance sheet");
             egui::Grid::new("balance-sheet").striped(true).show(&mut cols[0], |ui| {
@@ -455,8 +495,8 @@ impl Dashboard {
             cols[0].label(format!("Parent earnings {}", money(a.profit())));
             self.cash_chart(&mut cols[0]);
             cols[1].heading("Credit facility");
-            cols[1].label(format!("Principal {} / {}", money(a.debt().into()), money(firm.credit_limit().into())));
-            cols[1].add(egui::ProgressBar::new((a.debt() as f32 / firm.credit_limit().max(1) as f32).clamp(0.0,1.0)).show_percentage());
+            cols[1].label(format!("Principal {} / {}", money(a.debt().into()), money(limit.into())));
+            cols[1].add(egui::ProgressBar::new((a.debt() as f32 / limit.max(1) as f32).clamp(0.0,1.0)).show_percentage());
             cols[1].label(format!("Undrawn credit {}", money(available.into())));
             cols[1].label(format!("Current daily interest {}", money(i128::from((a.debt() + 1999) / 2000))));
             cols[1].add(egui::DragValue::new(&mut self.loan_dollars).range(1..=25_000).prefix("$").suffix(" order"));
@@ -535,23 +575,36 @@ impl Dashboard {
         }
     }
 
-    fn news(&self, ui: &mut egui::Ui) {
-        ui.heading("Market intelligence");
-        if self.session.world().recent_news().is_empty() {
-            ui.label("No events yet. Advance a day to observe market developments.");
-        }
+    fn news(&mut self, ui: &mut egui::Ui) {
+        self.section(ui, "05 / INTELLIGENCE", "Market wire", "Actual events from your simulated economy. Use the feed to inform your next decision.");
+        let p = self.prefs.theme.palette();
+        ui.horizontal_wrapped(|ui| {
+            for (index, label) in ["All", "Companies", "Prices", "Competition"].into_iter().enumerate() {
+                ui.selectable_value(&mut self.news_filter, index as u8, label);
+            }
+        });
+        let mut visible = 0;
         for item in self.session.world().recent_news().iter().rev() {
-            let headline = match item.event {
-                News::Acquisition { firm, price } => format!("{} acquired for {}", COMPANY_NAMES[firm], money(price.into())),
-                News::Expansion { firm, hardware } => format!("{} adds {hardware:?} equipment", COMPANY_NAMES[firm]),
-                News::Insolvency { firm, unpaid } => format!("{} insolvent: {} unpaid", COMPANY_NAMES[firm], money(unpaid.into())),
-                News::InferenceCompetition { requested, served } => format!("Inference competition: {served} of {requested} requested units served"),
-                News::MiningCompetition { work, coins } => format!("Mining dilution: {coins} coins from {work} work units"),
-                News::PowerPrice { previous, current } => format!("Power benchmark: {previous} to {current} cents/kWh"),
-                News::CoinPrice { previous, current } => format!("Coin quote: {previous} to {current} cents"),
+            let (category, tag, headline, detail) = match item.event {
+                News::Acquisition { firm, price } => (1, "DEAL", format!("{} acquired for {}", COMPANY_NAMES[firm], money(price.into())), "Subsidiary operations and obligations remain separate."),
+                News::Expansion { firm, hardware } => (1, "CAPACITY", format!("{} adds {hardware:?} equipment", COMPANY_NAMES[firm]), "Rival capacity may compete for shared workloads."),
+                News::Insolvency { firm, unpaid } => (1, "DISTRESS", format!("{} insolvent · {} unpaid", COMPANY_NAMES[firm], money(unpaid.into())), "This company will no longer settle daily operations."),
+                News::InferenceCompetition { requested, served } => (3, "AI DEMAND", format!("{served} of {requested} requested AI units served"), "Shared demand limits fulfilled work. Review your allocation."),
+                News::MiningCompetition { work, coins } => (3, "MINING", format!("{coins} coins issued from {work} work units"), "More competing work dilutes the limited coin reward."),
+                News::PowerPrice { previous, current } => (2, "ENERGY", format!("Power benchmark: {} → {} / kWh", money(previous.into()), money(current.into())), "Regional tariffs and fixed contracts determine your actual rate."),
+                News::CoinPrice { previous, current } => (2, "COIN", format!("Coin quote: {} → {}", money(previous.into()), money(current.into())), "Current quote affects mining revenue and exchange orders."),
             };
-            ui.label(format!("DAY {:03} · {headline}", item.day));
-            ui.separator();
+            if self.news_filter != 0 && self.news_filter != category { continue; }
+            visible += 1;
+            egui::Frame::new().fill(color(p.panel)).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
+                ui.set_min_width(ui.available_width());
+                ui.label(egui::RichText::new(format!("DAY {:03} / {tag}", item.day)).monospace().small().color(color(p.accent)));
+                ui.strong(headline);
+                ui.small(detail);
+            });
+        }
+        if visible == 0 {
+            ui.label("No matching developments yet. Run the clock or choose another category.");
         }
     }
 
@@ -846,7 +899,7 @@ impl eframe::App for Dashboard {
             if !self.notice.is_empty() { ui.label(egui::RichText::new(&self.notice).small()); }
         });
         egui::CentralPanel::default().show(ctx, |ui| {
-            egui::ScrollArea::vertical().show(ui, |ui| {
+            egui::ScrollArea::vertical().id_salt(format!("page-{:?}", self.page)).show(ui, |ui| {
                 match self.page {
                     Page::Mission => { self.mission(ui); return; }
                     Page::Operations => { self.operations(ui); return; }
