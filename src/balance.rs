@@ -53,7 +53,9 @@ impl Case {
     fn start(self, seed: u64) -> World {
         let mut world =
             World::with_calibration(CAPITAL, seed, self.region, self.calibration).unwrap();
-        world.buy(self.tier, self.capacity / self.tier.capacity()).unwrap();
+        world
+            .buy(self.tier, self.capacity / self.tier.capacity())
+            .unwrap();
         world.set_agent_slots(self.agents).unwrap();
         world
     }
@@ -167,6 +169,7 @@ pub fn report() {
     baseline_report();
     calibration_report();
     depth_report();
+    holdout_report();
 }
 
 fn baseline_report() {
@@ -325,6 +328,110 @@ fn depth_report() {
             }
         }
     }
+}
+
+// Freeze the shortlist before inspecting the untouched holdout seeds.
+fn holdout_report() {
+    const HORIZON: u64 = 365;
+    println!("C05_HOLDOUT_DESIGN seeds=32..47 days={HORIZON}");
+    let profiles = [
+        Calibration::BASELINE,
+        Calibration {
+            inference_price: 135,
+            inference_demand: 300,
+            entry_price: 60,
+            coin_limit: 200,
+        },
+        Calibration {
+            inference_price: 160,
+            inference_demand: 300,
+            entry_price: 60,
+            coin_limit: 200,
+        },
+        Calibration {
+            inference_price: 135,
+            inference_demand: 300,
+            entry_price: 60,
+            coin_limit: 400,
+        },
+        Calibration {
+            inference_price: 135,
+            inference_demand: 600,
+            entry_price: 60,
+            coin_limit: 200,
+        },
+    ];
+    for profile in profiles {
+        for mut case in cases() {
+            case.calibration = profile;
+            holdout_cell(case, HORIZON);
+        }
+        for region in [
+            PowerRegion::LowCost,
+            PowerRegion::Standard,
+            PowerRegion::HighCapacity,
+        ] {
+            for capacity in [120, 240, 420] {
+                for allocation in [
+                    Allocation::Mining,
+                    Allocation::Inference,
+                    Allocation::Forecast,
+                ] {
+                    holdout_cell(
+                        Case {
+                            region,
+                            tier: Hardware::Efficient,
+                            allocation,
+                            agents: 0,
+                            fixed: false,
+                            capacity,
+                            calibration: profile,
+                        },
+                        HORIZON,
+                    );
+                }
+            }
+        }
+    }
+}
+
+fn holdout_cell(case: Case, horizon: u64) {
+    let mut t = Totals::default();
+    for seed in 32..48 {
+        case.trial(seed, horizon, &mut t);
+    }
+    let profile = case.calibration;
+    println!(
+        "C05_HOLD price={} demand={} entry={} limit={} {:?} {:?} {:?} capacity={} agents={} fixed={} trials={} survivors={} profitable={} net={} min={} max={} days={} positive_days={} jobs={} requested={} coins={} work={} mining={} inference={} agent_revenue={} energy={} agent_cost={} depreciation={}",
+        profile.inference_price,
+        profile.inference_demand,
+        profile.entry_price,
+        profile.coin_limit,
+        case.region,
+        case.tier,
+        case.allocation,
+        case.capacity,
+        case.agents,
+        case.fixed,
+        t.trials,
+        t.survivors,
+        t.profitable,
+        t.net,
+        t.min_profit.unwrap(),
+        t.max_profit.unwrap(),
+        t.days,
+        t.positive_days,
+        t.jobs,
+        t.requested,
+        t.coins,
+        t.work,
+        t.mining,
+        t.inference,
+        t.agent_revenue,
+        t.energy,
+        t.agent_cost,
+        t.depreciation
+    );
 }
 
 #[cfg(test)]
