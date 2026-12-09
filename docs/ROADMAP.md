@@ -10,7 +10,7 @@ Ordered by gates; C02 and C03 can overlap but C04 requires both. The IDs refer t
 | C03 | Economy | All seven systems interact; finite rival policies, causal news, no negative inventories, balanced ledger, seeded replay and stress runs; baseline economic report. |
 | C04 | Integrated vertical slice | Native UI displays live snapshots, commands affect engine, save/load, one complete scenario from start to outcome; batch owner playtest. |
 | C05 | Modes and balance | Sandbox and three guided scenarios, objective/failure predicates, onboarding, settings, deterministic save/load, multi-seed strategy and balance report. |
-| C06 | Art/audio and polish | Approved original art and licensed fonts/audio; consistent responsive UI, tooltips, keyboard/navigation and readability; provenance manifest; no placeholders in release UI. |
+| C06 | Art/audio and polish | Approved original art and licensed fonts/audio; consistent responsive UI, tooltips, keyboard/navigation and readability; provenance manifest; substantial redesign of rejected C02 prototype styling; owner approval of actual production screenshots in both themes at target resolutions; no placeholders or generic prototype UI in release. |
 | C07 | Release candidate | Clean packaged build, smoke tests, performance budget, crash-free scripted sessions, external playtest fixes, credits and licensing, storefront materials. Owner approves publishing separately. |
 
 ## C00 task order
@@ -19,4 +19,4 @@ Ordered by gates; C02 and C03 can overlap but C04 requires both. The IDs refer t
 3. Record results and begin C01 when the foundation gate is satisfied.
 
 ## Release gate
-A fresh player can launch offline, learn core decisions, run a sandbox and finish every guided scenario without developer assistance. All automated gates pass on reference backend, Forge status documented, no known critical defects, saves survive reload, art/audio rights recorded, actual human gameplay and visual QA completed. First commercial launch needs owner approval. Do not extend scope after passing gate.
+A fresh player can launch offline, learn core decisions, run a sandbox and finish every guided scenario without developer assistance. All automated gates pass on reference backend, Forge status documented, no known critical defects, saves survive reload, art/audio rights recorded, actual human gameplay and explicit production visual acceptance completed (C02 technical acceptance does not qualify). First commercial launch needs owner approval. Do not extend scope after passing gate.
