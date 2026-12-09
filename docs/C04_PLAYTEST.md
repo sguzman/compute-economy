@@ -12,3 +12,6 @@ From an existing checkout run `git pull --ff-only`, then `bash scripts/playtest.
 4. Report outcome, whether mechanics were understandable, any bugs or confusing controls, and whether choices felt meaningful. Visual criticism is welcome but production styling remains explicitly rejected; this is gameplay acceptance only.
 
 Do not treat inability to win on first try as a defect; distinguish challenge, opaque feedback and actual bugs. C05 tuning follows acceptance. C06 redesign remains mandatory.
+
+## Owner evidence — 2026-12-09
+Local launcher succeeded on Hyprland with pinned Rust 1.99.1; build 31.60 seconds, rack texture loaded. Screenshots demonstrate navigation, themes and compact mode. No completed mission or manual save/load test reported. Owner rejects current experience as a tabbed dashboard rather than a game. Launch gate passed; gameplay acceptance not passed. Do not request repeat launch QA until a substantive experience redesign is ready. Deprecated xorg aliases are nonfatal launcher warnings.
