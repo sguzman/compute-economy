@@ -253,3 +253,6 @@ Owner explicitly accepted visual presentation 2026-12-09; audio revision require
 
 ## Player manual requested by owner
 Created docs/PLAYER_MANUAL.md as a player-facing reference grounded in calibrated source (economy, shared world, session, presentation and native UI); README links it. Covers the opening Sandbox and Bootstrap, every management page, exact hardware/energy/agent/finance/competition rules, a worked opening-day example, all objectives, controls, saves, limitations and strategy evidence. Documentation only; no gameplay, audio or interaction changes. C06 corrective implementation still requires verification and focused owner feedback; gameplay rating remains unreviewed. Next resume pending hover/audio/onboarding work, not additional speculative visual redesign.
+
+## Player manual rendering correction
+Owner reported GitHub rich-display failure at the Mermaid gameplay-loop diagram. Replaced the diagram with an ordinary numbered Markdown list, preserving its meaning and the rest of the manual. No new renderer dependency. Previous corrective runtime CI 48427207576 and 48427207678 passed; actual host hover/audio and gameplay comprehension remain unreviewed. Documentation-only correction; no game changes.

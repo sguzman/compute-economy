@@ -29,14 +29,11 @@ The basic challenge is to turn capital into **sustainable earnings**, not simply
 
 The game runs in discrete simulated days. You can make multiple decisions while paused, then settle a day. The other three companies also operate and may expand. The market publishes a new set of quotes, and you decide what to do next.
 
-```mermaid
-flowchart TD
-    A[Read market and cash position] --> B[Choose equipment, allocation and optional contracts]
-    B --> C[Settle one simulated day]
-    C --> D[Receive revenue and pay operating costs]
-    D --> E[Observe profit, cash, competition and news]
-    E --> A
-```
+1. **Observe:** read the market and your cash position.
+2. **Decide:** choose equipment, workload allocation and optional contracts.
+3. **Operate:** settle one simulated day.
+4. **Review:** receive revenue, pay operating costs and examine earnings.
+5. **Adapt:** observe competition, cash and news, then return to step 1.
 
 There is no character to walk around with, construction grid, manual programming, real cryptocurrency or real AI model to run. The facility illustration reflects your installed capacity; it does not create additional production. You win guided missions by satisfying specific financial and operational objectives. In Sandbox, you set your own goal and avoid running out of cash.
 
