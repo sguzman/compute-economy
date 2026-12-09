@@ -8,6 +8,28 @@ pub const DAILY_COIN_LIMIT: i64 = 100;
 pub const INITIAL_EXCHANGE_COINS: i64 = 10_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Calibration {
+    pub inference_price: i64,
+    pub inference_demand: i64,
+    pub entry_price: i64,
+}
+
+impl Calibration {
+    pub const BASELINE: Self = Self {
+        inference_price: 100,
+        inference_demand: 100,
+        entry_price: 100,
+    };
+
+    fn quote(self, mut market: Market) -> Market {
+        market.inference_cents_per_unit =
+            market.inference_cents_per_unit * self.inference_price / 100;
+        market.inference_demand = market.inference_demand * self.inference_demand / 100;
+        market
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Policy {
     Mining,
     Inference,
@@ -51,6 +73,7 @@ pub struct WorldReport {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct World {
     day: u64,
+    calibration: Calibration,
     rng: u64,
     benchmark: Market,
     previous_mining_work: i64,
@@ -90,14 +113,26 @@ fn distribute(requests: [i64; FIRM_COUNT], demand: i64, day: u64) -> [i64; FIRM_
 
 impl World {
     pub fn new(capital: i64, seed: u64, region: PowerRegion) -> Result<Self, Error> {
+        Self::with_calibration(capital, seed, region, Calibration::BASELINE)
+    }
+
+    pub(crate) fn with_calibration(
+        capital: i64,
+        seed: u64,
+        region: PowerRegion,
+        calibration: Calibration,
+    ) -> Result<Self, Error> {
         let mut rng = seed;
-        let benchmark = next_market(&mut rng);
+        let benchmark = calibration.quote(next_market(&mut rng));
         let mut firms = [
             Business::new_in_region(capital, seed, region)?,
             Business::new_in_region(1_000_000, seed, PowerRegion::LowCost)?,
             Business::new_in_region(1_000_000, seed, PowerRegion::Standard)?,
             Business::new_in_region(1_000_000, seed, PowerRegion::HighCapacity)?,
         ];
+        for firm in &mut firms {
+            firm.entry_price_percent = calibration.entry_price;
+        }
         firms[1].buy(Hardware::Entry, 4)?;
         firms[2].buy(Hardware::Balanced, 2)?;
         firms[3].buy(Hardware::Efficient, 1)?;
@@ -106,6 +141,7 @@ impl World {
         }
         Ok(Self {
             day: 0,
+            calibration,
             rng,
             benchmark,
             previous_mining_work: 0,
@@ -308,7 +344,7 @@ impl World {
                     };
                     let fits_grid =
                         firm.installed_watts()? + tier.watts() <= firm.region().grid_limit_watts();
-                    if firm.accounts().cash() >= tier.cost() + 200_000
+                    if firm.accounts().cash() >= firm.purchase_price(tier) + 200_000
                         && fits_grid
                         && firm.capacity()? < 240
                     {
@@ -398,7 +434,7 @@ impl World {
             super::add(updated.exchange_coins, report.coins_issued - retained)?;
         updated.day = day;
         updated.previous_mining_work = report.mining_work;
-        updated.benchmark = next_market(&mut updated.rng);
+        updated.benchmark = updated.calibration.quote(next_market(&mut updated.rng));
         for (index, expansion) in rival_expansion.iter().enumerate() {
             if let Some(hardware) = expansion {
                 report.news.push(NewsItem {

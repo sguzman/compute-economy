@@ -47,14 +47,16 @@ impl Hardware {
 struct Asset {
     tier: Hardware,
     book_cents: i64,
+    purchase_cents: i64,
     wear: u32,
 }
 
 impl Asset {
-    fn new(tier: Hardware) -> Self {
+    fn new(tier: Hardware, purchase_cents: i64) -> Self {
         Self {
             tier,
-            book_cents: tier.cost(),
+            book_cents: purchase_cents,
+            purchase_cents,
             wear: 0,
         }
     }
@@ -62,8 +64,8 @@ impl Asset {
     // A day powered on ages equipment even when it is idle.
     fn age(&mut self) -> i64 {
         self.wear = self.wear.saturating_add(1);
-        let floor = self.tier.cost() / 5;
-        let daily = self.tier.cost() / 900;
+        let floor = self.purchase_cents / 5;
+        let daily = self.purchase_cents / 900;
         let depreciation = daily.min(self.book_cents - floor);
         self.book_cents -= depreciation;
         depreciation
@@ -230,6 +232,7 @@ pub struct Business {
     mining_percent: u8,
     power_contract: Option<PowerContract>,
     region: PowerRegion,
+    entry_price_percent: i64,
 }
 
 fn add(a: i64, b: i64) -> Result<i64, Error> {
@@ -293,6 +296,7 @@ impl Business {
             mining_percent: 50,
             power_contract: None,
             region,
+            entry_price_percent: 100,
         })
     }
 
@@ -464,6 +468,14 @@ impl Business {
         Ok(total)
     }
 
+    fn purchase_price(&self, tier: Hardware) -> i64 {
+        if tier == Hardware::Entry {
+            tier.cost() * self.entry_price_percent / 100
+        } else {
+            tier.cost()
+        }
+    }
+
     pub fn buy(&mut self, tier: Hardware, count: i64) -> Result<(), Error> {
         if self.insolvent() {
             return Err(Error::Insolvent);
@@ -471,7 +483,8 @@ impl Business {
         if count < 0 {
             return Err(Error::NegativeAmount);
         }
-        let cost = mul(tier.cost(), count)?;
+        let unit_price = self.purchase_price(tier);
+        let cost = mul(unit_price, count)?;
         if cost > self.accounts.cash {
             return Err(Error::InsufficientCash);
         }
@@ -486,7 +499,7 @@ impl Business {
         }
         // Grid limits bound the allocation to at most 400 individual assets.
         for _ in 0..count {
-            updated.assets.push(Asset::new(tier));
+            updated.assets.push(Asset::new(tier, unit_price));
         }
         *self = updated;
         Ok(())

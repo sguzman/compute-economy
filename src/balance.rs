@@ -1,5 +1,5 @@
 //! Controlled C05 operating economics experiment. All money in cents.
-use crate::economy::shared::World;
+use crate::economy::shared::{Calibration, World};
 use crate::economy::{Hardware, PowerRegion};
 use crate::presentation::OperatingPlan;
 
@@ -22,6 +22,7 @@ struct Case {
     allocation: Allocation,
     agents: u8,
     fixed: bool,
+    calibration: Calibration,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -49,7 +50,8 @@ struct Totals {
 
 impl Case {
     fn start(self, seed: u64) -> World {
-        let mut world = World::new(CAPITAL, seed, self.region).unwrap();
+        let mut world =
+            World::with_calibration(CAPITAL, seed, self.region, self.calibration).unwrap();
         world.buy(self.tier, 60 / self.tier.capacity()).unwrap();
         world.set_agent_slots(self.agents).unwrap();
         world
@@ -137,6 +139,7 @@ fn cases() -> Vec<Case> {
                             allocation,
                             agents,
                             fixed,
+                            calibration: Calibration::BASELINE,
                         });
                     }
                 }
@@ -149,6 +152,11 @@ fn cases() -> Vec<Case> {
 /// Emit integer sums rather than rounded means so matched factor contrasts
 /// and profitability distributions can be audited from CI logs.
 pub fn report() {
+    baseline_report();
+    calibration_report();
+}
+
+fn baseline_report() {
     println!("C05_DESIGN seeds={SEEDS} days={DAYS} capital={CAPITAL} capacity=60");
     for case in cases() {
         let mut t = Totals::default();
@@ -189,9 +197,78 @@ pub fn report() {
     }
 }
 
+// Training subset, matched against the exact same seed/strategy cells.
+fn calibration_report() {
+    println!("C05_CALIBRATION seeds=8 days={DAYS} capacity=60");
+    for price in [100, 135, 160] {
+        for demand in [100, 150] {
+            for entry in [100, 60] {
+                let calibration = Calibration {
+                    inference_price: price,
+                    inference_demand: demand,
+                    entry_price: entry,
+                };
+                for mut case in cases().into_iter().filter(|case| {
+                    !case.fixed
+                        && case.region != PowerRegion::HighCapacity
+                        && !matches!(case.allocation, Allocation::Split)
+                }) {
+                    case.calibration = calibration;
+                    let mut t = Totals::default();
+                    for seed in 0..8 {
+                        case.trial(seed, DAYS, &mut t);
+                    }
+                    println!(
+                        "C05_CAL price={price} demand={demand} entry={entry} {:?} {:?} {:?} agents={} trials={} survivors={} profitable={} net={} min={} max={} jobs={} requested={} coins={} work={} energy={} depreciation={} mining={} inference={} agent_revenue={} agent_cost={}",
+                        case.region,
+                        case.tier,
+                        case.allocation,
+                        case.agents,
+                        t.trials,
+                        t.survivors,
+                        t.profitable,
+                        t.net,
+                        t.min_profit.unwrap(),
+                        t.max_profit.unwrap(),
+                        t.jobs,
+                        t.requested,
+                        t.coins,
+                        t.work,
+                        t.energy,
+                        t.depreciation,
+                        t.mining,
+                        t.inference,
+                        t.agent_revenue,
+                        t.agent_cost
+                    );
+                }
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn calibration_preserves_accounting_and_baseline() {
+        let baseline = World::new(CAPITAL, 42, PowerRegion::LowCost).unwrap();
+        let control =
+            World::with_calibration(CAPITAL, 42, PowerRegion::LowCost, Calibration::BASELINE)
+                .unwrap();
+        assert_eq!(baseline, control);
+        let mut case = cases()[0];
+        case.calibration = Calibration {
+            inference_price: 135,
+            inference_demand: 150,
+            entry_price: 60,
+        };
+        assert_eq!(case.start(42).firms()[0].accounts().equipment(), 180_000);
+        let mut totals = Totals::default();
+        case.trial(42, 180, &mut totals);
+        assert_eq!(totals.days, 180);
+    }
 
     #[test]
     fn factorial_design_is_matched_and_reproducible() {

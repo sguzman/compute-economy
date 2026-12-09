@@ -22,3 +22,6 @@ For 60 compute, six Entry units cost $3,000 and draw 1,500 W; two Balanced units
 
 ## B01 results (Forge)
 See [C05_B01_REPORT.md](C05_B01_REPORT.md) and [raw matrix](C05_B01.csv). 144 unique cells, 2304 trials, 414720 days, 203 profitable; twelve positive mean cells. Pure inference and Entry had zero profitable trials. Efficient LowCost forecast profitable on all 16 seeds. Forge verified; Cargo stopped at three formatting differences, corrected in this increment. Await independent Cargo matrix comparison before accepting B01. No rule changes.
+
+## B02 training screen (experimental branch)
+12 rule profiles: inference quote 100/135/160%, demand 100/150%, Entry acquisition cost 100/60% ($500/$300). Price/demand multipliers applied globally to the same seeded raw quotes, integer truncation, including rival decisions. Entry discount applies to every firm and depreciation follows actual purchase basis. Baseline constructor unchanged. 36 operating policies per profile (LowCost/Standard, 3 tiers, mining/inference/forecast, 0/10 agents, spot), 8 training seeds, 180 days: 432 cells, 3456 trials, up to 622080 days. Baseline control included; no HighCapacity or fixed contract in screen; finalists must be validated against untouched seeds and 365-day horizon. No live ruleset change or save migration yet. All original factorial rows also emitted for control comparison.
