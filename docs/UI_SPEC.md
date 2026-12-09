@@ -11,3 +11,5 @@ Overview retains initial purchase/advance controls and actual world settlements.
 
 ## C04 save architecture
 The Session core owns a World and ordered successful commands, plus seed, founding capital and region. CE-JOURNAL-1 is a dependency-free text replay format with FNV-1a accidental corruption checksum, 4 MB and 100,000 command limits. Replay restores the full world, latest settlement and future deterministic trajectory; failed commands are not persisted. Version is ruleset-specific, not a cross-version guarantee. Native disk persistence and UI history restoration remain next work.
+
+Native save/load uses one manual slot in XDG_DATA_HOME/compute-economy/session.ce (HOME fallback), or COMPUTE_ECONOMY_SAVE override for QA. Save replaces destination via synced temporary file and rename on Linux; load parses into temporary Session before changing live state. All gameplay commands journaled, including allocation slider changes; latest day, settlement, allocation and 31 cash samples restore. No automatic save or confirmation yet; single slot intentionally provisional.

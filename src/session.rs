@@ -46,6 +46,7 @@ pub struct Session {
     journal: Vec<Command>,
     world: World,
     last: Option<WorldReport>,
+    history: std::collections::VecDeque<(u64, i64)>,
 }
 
 impl Session {
@@ -57,6 +58,7 @@ impl Session {
             journal: Vec::new(),
             world: World::new(capital, seed, region)?,
             last: None,
+            history: std::collections::VecDeque::from([(0, capital)]),
         })
     }
 
@@ -66,6 +68,21 @@ impl Session {
 
     pub fn last(&self) -> Option<&WorldReport> {
         self.last.as_ref()
+    }
+
+    pub fn cash_history(&self) -> &std::collections::VecDeque<(u64, i64)> {
+        &self.history
+    }
+
+    pub fn allocation(&self) -> u8 {
+        self.journal
+            .iter()
+            .rev()
+            .find_map(|command| match command {
+                Command::Allocate(percent) => Some(*percent),
+                _ => None,
+            })
+            .unwrap_or(50)
     }
 
     pub fn commands(&self) -> &[Command] {
@@ -94,7 +111,18 @@ impl Session {
             Command::Acquire(index) => {
                 self.world.acquire(index)?;
             }
-            Command::Advance => self.last = Some(self.world.advance()?),
+            Command::Advance => {
+                let report = self.world.advance()?;
+                self.history
+                    .push_back((report.day, self.world.firms()[0].accounts().cash()));
+                if self.history.len() > 31 {
+                    self.history.pop_front();
+                }
+                self.last = Some(report);
+            }
+        }
+        if self.last.is_none() {
+            self.history[0].1 = self.world.firms()[0].accounts().cash();
         }
         self.journal.push(command);
         Ok(())
@@ -122,7 +150,9 @@ impl Session {
         }
         let input = input.strip_suffix('\n').ok_or(SaveError::InvalidFormat)?;
         let (body, check) = input.rsplit_once('\n').ok_or(SaveError::InvalidFormat)?;
-        let check = check.strip_prefix("CHECK ").ok_or(SaveError::InvalidFormat)?;
+        let check = check
+            .strip_prefix("CHECK ")
+            .ok_or(SaveError::InvalidFormat)?;
         let expected = u64::from_str_radix(check, 16).map_err(|_| SaveError::InvalidFormat)?;
         let body = format!("{body}\n");
         if checksum(body.as_bytes()) != expected {
