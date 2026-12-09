@@ -2,7 +2,7 @@
 
 Working title for a grounded, premium 2D strategy game about the contemporary computational economy. Build a company through compute, energy, AI services, cryptocurrency, investment and acquisitions. Read the market, allocate capital and live with the consequences.
 
-**Status:** pre-production; headless foundation, not a playable graphical game yet.
+**Status:** integrated graphical prototype; production visuals and balance pending. See [C04 playtest](docs/C04_PLAYTEST.md).
 
 - [Game design](docs/DESIGN.md)
 - [Campaigns and release gates](docs/ROADMAP.md)
