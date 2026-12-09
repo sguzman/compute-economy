@@ -106,3 +106,6 @@ Run 48196387716 on 9c490ac: Forge passed; Cargo stopped at a single rustfmt line
 
 ## C03 cryptocurrency verification / holdings and exchange
 Core 48196593617 and graphical 48196594031 passed on 89962dd. Implemented optional player reward retention, historical-cost coin asset accounting, finite external exchange inventory, buy/sell with weighted-average basis and realized gain/loss; auto-sale default unchanged. Net assets include coin book value. Added conservation/accounting/atomic rejection test. Exchange fiat liquidity abstract; no endogenous quote impact or GUI yet. CI pending. Next verify and proceed to AI services/agents. Keep tool output compact.
+
+## C03 coin holdings verification correction
+At bfbb9f6, Forge core and graphical CI passed (48199322245, 48199322217). Cargo stopped at one rustfmt wrap in presentation net assets expression; corrected. Await corrected core gate, then AI agents. No new feature changes. No human action.

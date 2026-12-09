@@ -137,7 +137,8 @@ impl Overview {
             cash: accounts.cash(),
             equipment: accounts.equipment(),
             liabilities: accounts.payable(),
-            net_assets: i128::from(accounts.cash()) + i128::from(accounts.equipment())
+            net_assets: i128::from(accounts.cash())
+                + i128::from(accounts.equipment())
                 + i128::from(accounts.coin_book())
                 - i128::from(accounts.payable()),
             profit: accounts.profit(),
