@@ -409,16 +409,16 @@ impl World {
                     },
                 });
             }
-            if let Some(settlement) = settlements[index] {
-                if settlement.unpaid > 0 {
-                    report.news.push(NewsItem {
-                        day,
-                        event: News::Insolvency {
-                            firm: index,
-                            unpaid: settlement.unpaid,
-                        },
-                    });
-                }
+            if let Some(settlement) = settlements[index]
+                && settlement.unpaid > 0
+            {
+                report.news.push(NewsItem {
+                    day,
+                    event: News::Insolvency {
+                        firm: index,
+                        unpaid: settlement.unpaid,
+                    },
+                });
             }
         }
         if report.inference_requested > report.inference_served {

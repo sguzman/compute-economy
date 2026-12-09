@@ -127,3 +127,6 @@ Core 48208620140 and UI 48208620112 passed on 6dcddd0. Added weekly autonomous r
 
 ## C03 rival growth verified / causal news
 Core 48209011835 and UI 48209011890 passed on 0a417fd. Added typed causal events (acquisitions, expansion, insolvency, unmet inference, mining dilution, benchmark price changes), deterministic daily report and bounded 64-event history, reconciliation/replay test. Thresholds provisional; no native news feed or scenario shocks yet. CI pending. Next verify, build baseline stress/strategy report and assess C03 gate. C02 owner visual acceptance still pending; batch review before C04. No human action.
+
+## C03 news CI correction
+Forge core and graphical CI passed on 6829498 (48209526157 and 48209526129). Cargo format passed; strict Clippy rejected nested insolvency-news conditional. Replaced with equivalent let-chain without changing behavior. Corrected CI pending. Next baseline integrated stress/strategy report and C03 gate assessment. No human action.
