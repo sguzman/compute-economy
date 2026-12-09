@@ -31,3 +31,6 @@ B02/B03 verified results archived on main 5a15260. Finite market saturation make
 
 ## B02 depth training and frozen holdout
 Forge completed 684 depth cells on 9cdd757; UI passed, Cargo stopped on one formatting difference (fixed). Raw depth matrix and report archived on calibration branch. Frozen five profiles (control plus 135/300/200,160/300/200,135/300/400,135/600/200; price%/demand%/coin cap). Holdout seeds 32–47, 365 days, 855 cells, 13680 trials, up to 4993200 days. Covers full 60-compute factorial and larger Efficient scales. No profile chosen, no live rules changed. Await CI; compare all exact matrices and original archive before acceptance.
+
+## Annual holdout acceptance and capital validation
+See C05_HOLDOUT_REPORT.md. Both backends verified exact matrices. Provisional 160/300/200 with Entry 60% selected for capital validation, not merged into live economy. 78 capital cells on new seeds 48–63, including constrained capital to exercise debt. CI pending.
