@@ -1,0 +1,16 @@
+# C06 production presentation direction
+
+Status: next campaign, not implemented or approved. C04 owner accepted functional layout improvement but explicitly rejected generic stock egui controls as final appearance. C05 native results are verified; owner hands-on review batched with C06.
+
+## Design requirements
+Keep Technical Modernism: industrial control-room aesthetic, legible information hierarchy, purposeful use of empty space, restrained technical accents, original facility illustrations. Preserve light/dark and all density preferences. Keep Rust/egui renderer, but implement bespoke interactive components rather than merely changing color or rounding. No externally sourced art without provenance. 
+
+## Work packages
+1. Shared interactive design system: custom painted buttons (primary, secondary, danger, disabled, focused, pressed), tabs, segmented controls, selection tiles, numeric adjustment, slider track/thumb, toggle, status indicators, progress meters. Preserve keyboard operation, accessible names where possible, hover/focus, disabled semantics and QA trace rectangles. Use actual interaction responses, not decorative fake controls.
+2. Mission redesign: focused objective cards, scenario selection with clearly separated starting conditions, distinct crisis timeline and group recovery progress, prominent terminal result; responsive max content width and no full-width thin text bands. Preserve restart confirmation and save/load.
+3. HQ/Operations/Markets/Finance/Companies/News consistency: hierarchy, charts, controls and information grouping; visually differentiate interactive and read-only elements; clear compact layouts at 960x540. Preserve gameplay, no new economy scope.
+4. Final art/audio pass as appropriate to approved design; verify both themes and three densities, screenshots at small/default/large size, native wins and existing interaction scripts. Owner visual QA required; no release claim before approval.
+
+## Evidence and constraints
+C05 UI artifact: https://github.com/sguzman/compute-economy/actions/runs/48401064943/artifacts/16334995358
+Inspected shock/consolidation outcome captures show functional objective data but excessive dead space and stock widget styling. Avoid interpreting passed screenshot capture as design approval. Changes must be checked against actual screenshots, not just source. Batch owner hands-on QA after coherent redesign; keep legacy save compatibility and gameplay invariants intact.
