@@ -29,3 +29,6 @@ Both CI lanes passed and actual 960x540 captures verified accessible equipment i
 
 ## R3 visible-forecast playthrough
 Actual new 960x540 capture confirms projections and equipment buttons visible. Graphical regression passed; Cargo formatting correction applied. Native test now exercises a complete Bootstrap policy choosing among player-visible HQ forecasts and agent shortcuts, recording its actual terminal outcome. No guarantee of win or claim of final aesthetics. Await verification.
+
+## R3 automated evidence complete / owner review pending
+Core 48348711444 and graphical 48348711226 passed on 5f59904. Native visible-forecast strategy won Bootstrap on day 7, verified from workflow log. Other native checks (failure at deadline, terminal and ordinary save restoration, clock/pause, small-window purchase/trade/navigation) passed. Evidence artifact 16309244189. Updated playtest instructions. Owner gameplay acceptance remains outstanding; earlier D06 rejection is not overridden by CI. Production visuals remain rejected, with separate C06 gate. No further automated verification increments are required before owner review.
