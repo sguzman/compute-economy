@@ -408,6 +408,13 @@ impl Business {
     }
 
     pub fn advance(&mut self) -> Result<DailyReport, Error> {
+        self.advance_with_mining_reward(None)
+    }
+
+    fn advance_with_mining_reward(
+        &mut self,
+        reward_units: Option<i64>,
+    ) -> Result<DailyReport, Error> {
         if self.insolvent() {
             return Err(Error::Insolvent);
         }
@@ -427,7 +434,10 @@ impl Business {
         let energy_wh = mul(active_watts, 24)?;
         let energy_numerator = mul(energy_wh, tariff)?;
         let energy = add(energy_numerator, 999)? / 1000;
-        let mining_revenue = mul(mining, self.market.mining_cents_per_unit)?;
+        let mining_revenue = mul(
+            reward_units.unwrap_or(mining),
+            self.market.mining_cents_per_unit,
+        )?;
         let inference_revenue = mul(inference, self.market.inference_cents_per_unit)?;
         let revenue = add(mining_revenue, inference_revenue)?;
         let mut updated = self.clone();

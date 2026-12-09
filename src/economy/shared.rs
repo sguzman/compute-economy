@@ -3,6 +3,8 @@ use super::{Business, DailyReport, Hardware, Market, PowerRegion, SaleReport, ne
 use crate::Error;
 
 pub const FIRM_COUNT: usize = 4;
+/// Daily maximum issuance of fictional coin units.
+pub const DAILY_COIN_LIMIT: i64 = 100;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Policy {
@@ -20,6 +22,9 @@ pub struct WorldReport {
     pub settlements: [Option<DailyReport>; FIRM_COUNT],
     pub inference_requested: i64,
     pub inference_served: i64,
+    pub mining_work: i64,
+    pub coins_issued: i64,
+    pub coin_rewards: [i64; FIRM_COUNT],
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -27,6 +32,7 @@ pub struct World {
     day: u64,
     rng: u64,
     benchmark: Market,
+    previous_mining_work: i64,
     firms: [Business; FIRM_COUNT],
 }
 
@@ -77,12 +83,17 @@ impl World {
             day: 0,
             rng,
             benchmark,
+            previous_mining_work: 0,
             firms,
         })
     }
 
     pub fn benchmark(&self) -> Market {
         self.benchmark
+    }
+
+    pub fn previous_mining_work(&self) -> i64 {
+        self.previous_mining_work
     }
 
     pub fn firms(&self) -> &[Business; FIRM_COUNT] {
@@ -121,7 +132,8 @@ impl World {
                     Policy::Mining => 100,
                     Policy::Inference => 0,
                     Policy::Adaptive => {
-                        if self.benchmark.mining_cents_per_unit
+                        if self.benchmark.mining_cents_per_unit * DAILY_COIN_LIMIT
+                            / self.previous_mining_work.max(DAILY_COIN_LIMIT)
                             >= self.benchmark.inference_cents_per_unit
                         {
                             100
@@ -135,13 +147,16 @@ impl World {
         }
 
         let mut requests = [0; FIRM_COUNT];
+        let mut mining = [0; FIRM_COUNT];
         for (index, firm) in updated.firms.iter().enumerate() {
             if !firm.insolvent() {
                 let capacity = firm.capacity()?;
-                requests[index] = capacity - capacity * i64::from(firm.mining_percent) / 100;
+                mining[index] = capacity * i64::from(firm.mining_percent) / 100;
+                requests[index] = capacity - mining[index];
             }
         }
         let quotas = distribute(requests, self.benchmark.inference_demand, self.day);
+        let coin_rewards = distribute(mining, DAILY_COIN_LIMIT, self.day);
         let mut settlements = [None; FIRM_COUNT];
         for (index, firm) in updated.firms.iter_mut().enumerate() {
             if !firm.insolvent() {
@@ -149,13 +164,16 @@ impl World {
                 // Business::advance uses the firm's awarded quota, not the
                 // economy-wide demand. The report benchmark retains total demand.
                 firm.market.inference_demand = quotas[index];
-                settlements[index] = Some(firm.advance()?);
+                settlements[index] = Some(firm.advance_with_mining_reward(Some(coin_rewards[index]))?);
             }
         }
         let report = WorldReport {
             day,
             benchmark: self.benchmark,
             settlements,
+            mining_work: mining.iter().sum(),
+            coins_issued: coin_rewards.iter().sum(),
+            coin_rewards,
             inference_requested: requests.iter().sum(),
             inference_served: settlements
                 .iter()
@@ -164,6 +182,7 @@ impl World {
                 .sum(),
         };
         updated.day = day;
+        updated.previous_mining_work = report.mining_work;
         updated.benchmark = next_market(&mut updated.rng);
         for firm in &mut updated.firms {
             if !firm.insolvent() {
@@ -185,6 +204,31 @@ mod tests {
         assert_eq!(distribute([10; 4], 3, 0), [1, 1, 1, 0]);
         assert_eq!(distribute([10; 4], 3, 1), [0, 1, 1, 1]);
         assert_eq!(distribute([0; 4], 0, 0), [0; 4]);
+    }
+
+    #[test]
+    fn mining_rewards_are_capped_and_sold_at_the_market_price() {
+        let mut world = World::new(1_000_000, 42, PowerRegion::Standard).unwrap();
+        world.buy(Hardware::Efficient, 3).unwrap();
+        world.allocate(100).unwrap();
+        let report = world.advance().unwrap();
+        assert!(report.mining_work > DAILY_COIN_LIMIT);
+        assert_eq!(report.coins_issued, DAILY_COIN_LIMIT);
+        assert!(report.coin_rewards[0] < 180);
+        assert!(report.coin_rewards[1] > 0);
+        for (settlement, coins) in report.settlements.iter().zip(report.coin_rewards) {
+            if let Some(settlement) = settlement {
+                assert!(coins <= settlement.mining_units);
+                assert_eq!(
+                    settlement.mining_revenue,
+                    coins * report.benchmark.mining_cents_per_unit
+                );
+            }
+        }
+        assert_eq!(world.previous_mining_work(), report.mining_work);
+        for firm in world.firms() {
+            assert!(firm.accounts().balanced());
+        }
     }
 
     #[test]
@@ -218,6 +262,10 @@ mod tests {
                 let report = a.advance().unwrap();
                 assert_eq!(report, b.advance().unwrap());
                 assert_eq!(a, b);
+                assert_eq!(
+                    report.coins_issued,
+                    report.mining_work.min(DAILY_COIN_LIMIT)
+                );
                 assert_eq!(
                     report.inference_served,
                     report
