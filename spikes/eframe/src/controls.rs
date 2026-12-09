@@ -282,7 +282,7 @@ pub fn panel<R>(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui) -> R) -> R {
 pub fn metric(ui: &mut egui::Ui, label: &str, value: impl Into<String>, detail: &str) {
     let p = palette(ui);
     ui.label(egui::RichText::new(label).monospace().small().color(rgb(p.secondary)));
-    ui.label(egui::RichText::new(value.into()).size(24.0).strong());
+    ui.label(egui::RichText::new(value.into()).monospace().size(25.0).strong());
     if !detail.is_empty() {
         ui.label(egui::RichText::new(detail).small().color(rgb(p.secondary)));
     }

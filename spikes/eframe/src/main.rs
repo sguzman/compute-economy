@@ -6,6 +6,7 @@ use eframe::egui;
 mod controls;
 mod audio;
 mod hardware_art;
+mod typography;
 use controls::Control;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -67,7 +68,8 @@ fn color(rgb: u32) -> egui::Color32 {
 }
 
 impl Dashboard {
-    fn new() -> Self {
+    fn new(ctx: &egui::Context) -> Self {
+        typography::install(ctx);
         let args: Vec<String> = std::env::args().collect();
         let theme = if args.iter().any(|a| a == "--light") { Theme::Light } else { Theme::Dark };
         let density = if args.iter().any(|a| a == "--compact") { Density::Compact } else if args.iter().any(|a| a == "--comfortable") { Density::Comfortable } else { Density::Standard };
@@ -181,7 +183,7 @@ impl Dashboard {
         style.text_styles.insert(egui::TextStyle::Body, egui::FontId::proportional(15.0));
         style.spacing.slider_width = 112.0;
         style.text_styles.insert(egui::TextStyle::Button, egui::FontId::proportional(15.0));
-        style.text_styles.insert(egui::TextStyle::Heading, egui::FontId::proportional(21.0));
+        style.text_styles.insert(egui::TextStyle::Heading, typography::heading(23.0));
         let spacing = self.prefs.density.spacing() as f32;
         style.spacing.item_spacing = egui::vec2(spacing, spacing * 0.5);
         style.spacing.interact_size.y = (self.prefs.density.row_height() as f32 - 8.0).max(24.0);
@@ -1048,7 +1050,7 @@ impl eframe::App for Dashboard {
         self.tick(ctx);
         egui::TopBottomPanel::top("toolbar").show(ctx, |ui| {
             ui.horizontal_wrapped(|ui| {
-                ui.label(egui::RichText::new(if ui.available_width() < 1050.0 { "CE" } else { "COMPUTE ECONOMY" }).size(21.0).strong());
+                ui.label(egui::RichText::new(if ui.available_width() < 1050.0 { "CE" } else { "COMPUTE ECONOMY" }).font(typography::heading(21.0)));
                 ui.separator();
                 ui.label(format!("DAY {:03} · {:?}", self.day, self.session.mode()));
                 if self.session.outcome() != Outcome::Active { ui.strong(format!("Mission: {:?}", self.session.outcome())); }
@@ -1161,6 +1163,6 @@ fn main() -> eframe::Result {
             viewport: egui::ViewportBuilder::default().with_inner_size(size),
             ..Default::default()
         },
-        Box::new(|_| Ok(Box::new(Dashboard::new()))),
+        Box::new(|cc| Ok(Box::new(Dashboard::new(&cc.egui_ctx)))),
     )
 }

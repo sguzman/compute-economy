@@ -8,3 +8,5 @@ For every shipped asset record path, author/source, license or permission, modif
 - Four existing facility PNGs: imported in bc5dc38; see [facility provenance](../docs/FACILITY_ART_PROVENANCE.md). Individual production approval remains pending.
 - `spikes/eframe/src/hardware_art.rs`: original project-authored vector equipment studies, three tier profiles, no imported images; repository license applies. Candidate, not approved final art.
 - `spikes/eframe/src/audio.rs`: original procedural sine-tone cues, no sampled recordings or third-party compositions; repository license applies. Optional Linux paplay output, no bundled player or external music. Candidate, muted at startup; listening and owner approval pending.
+
+- C06 typography candidates: Inter, IBM Plex Mono and Space Grotesk, unmodified OFL 1.1 fonts and notices; exact sources and blob identifiers in [font notices](../docs/FONT_NOTICES.md). No final approval claimed.
