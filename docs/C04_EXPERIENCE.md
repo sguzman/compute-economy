@@ -23,3 +23,6 @@ Mission briefing now gives actionable steps, objective progress, deadline and te
 
 ## R3 verification increment 1
 Both CI suites passed for R2. Inspected real screenshots: HQ had unused horizontal space and purchase buttons fell below the initial 720p viewport. New three-column HQ places installs alongside the main facility and operating plan at >=870 logical pixels; short windows omit decorative card schematic. Added 960x540 compact fixture, purchase/day/coin roundtrip smoke and all-page screenshot capture. New CI pending. Still no production or owner experience approval.
+
+## R3 verification increment 2
+Both CI lanes passed and actual 960x540 captures verified accessible equipment install, day step, coin round trip and all page navigation. Reviewed nine images; weak small typography, missing arrow glyph and unused planning space were observed. Added read-only one-day operating preview: current market and known rival policies, expected agent reliability, includes depreciation/interest; no future prices or hidden stochastic result shown. Presets display estimated earnings, chosen allocation shows projected costs and output. Larger small text, visible slider track and text glyph corrections. CI pending; production aesthetic remains unresolved.

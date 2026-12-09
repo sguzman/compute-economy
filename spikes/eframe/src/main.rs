@@ -1,7 +1,7 @@
 use compute_economy::economy::{Hardware, PowerRegion};
 use compute_economy::economy::shared::News;
 use compute_economy::session::{Command, Mode, Outcome, Session};
-use compute_economy::presentation::{Density, Overview, Preferences, Theme, money};
+use compute_economy::presentation::{Density, OperatingPlan, Overview, Preferences, Theme, money};
 use eframe::egui;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -155,6 +155,7 @@ impl Dashboard {
             Theme::Light => egui::Visuals::light(),
         };
         visuals.panel_fill = color(p.canvas);
+        visuals.extreme_bg_color = color(p.border);
         visuals.window_fill = color(p.panel);
         visuals.override_text_color = Some(color(p.text));
         visuals.selection.bg_fill = color(p.accent).gamma_multiply(0.4);
@@ -168,7 +169,9 @@ impl Dashboard {
         style.visuals.widgets.inactive.bg_stroke.color = color(p.border);
         style.visuals.widgets.hovered.bg_stroke.color = color(p.accent);
         style.spacing.window_margin = egui::Margin::same(10);
+        style.text_styles.insert(egui::TextStyle::Small, egui::FontId::proportional(12.0));
         style.text_styles.insert(egui::TextStyle::Body, egui::FontId::proportional(15.0));
+        style.spacing.slider_width = 112.0;
         style.text_styles.insert(egui::TextStyle::Button, egui::FontId::proportional(15.0));
         style.text_styles.insert(egui::TextStyle::Heading, egui::FontId::proportional(21.0));
         let spacing = self.prefs.density.spacing() as f32;
@@ -594,8 +597,8 @@ impl Dashboard {
                 News::Insolvency { firm, unpaid } => (1, "DISTRESS", format!("{} insolvent · {} unpaid", COMPANY_NAMES[firm], money(unpaid.into())), "This company will no longer settle daily operations."),
                 News::InferenceCompetition { requested, served } => (3, "AI DEMAND", format!("{served} of {requested} requested AI units served"), "Shared demand limits fulfilled work. Review your allocation."),
                 News::MiningCompetition { work, coins } => (3, "MINING", format!("{coins} coins issued from {work} work units"), "More competing work dilutes the limited coin reward."),
-                News::PowerPrice { previous, current } => (2, "ENERGY", format!("Power benchmark: {} → {} / kWh", money(previous.into()), money(current.into())), "Regional tariffs and fixed contracts determine your actual rate."),
-                News::CoinPrice { previous, current } => (2, "COIN", format!("Coin quote: {} → {}", money(previous.into()), money(current.into())), "Current quote affects mining revenue and exchange orders."),
+                News::PowerPrice { previous, current } => (2, "ENERGY", format!("Power benchmark: {} to {} / kWh", money(previous.into()), money(current.into())), "Regional tariffs and fixed contracts determine your actual rate."),
+                News::CoinPrice { previous, current } => (2, "COIN", format!("Coin quote: {} to {}", money(previous.into()), money(current.into())), "Current quote affects mining revenue and exchange orders."),
             };
             if self.news_filter != 0 && self.news_filter != category { continue; }
             visible += 1;
@@ -709,7 +712,7 @@ impl Dashboard {
                             let capacity = self.session.world().firms()[0].capacity().unwrap();
                             if self.qa_trace { eprintln!("qa-capacity: {capacity}"); }
                             ui.ctx().request_repaint();
-                            format!("{name} installed · {old} → {capacity} compute")
+                            format!("{name} installed · {old} to {capacity} compute")
                         }
                         Err(err) => format!("{err:?}"),
                     };
@@ -774,14 +777,28 @@ impl Dashboard {
                     }
                     cols[1].horizontal_wrapped(|ui| {
                         for (label, value) in [("AI", 0), ("Split", 50), ("Mine", 100)] {
-                            if ui.add_enabled(enabled, egui::Button::new(label)).clicked() {
+                            let preview = OperatingPlan::estimate(self.session.world(), value).ok();
+                            let caption = preview.map_or(label.to_owned(), |p| format!("{label}: {}", money(p.expected_earnings)));
+                            let response = ui.add_enabled(enabled, egui::Button::new(caption).selected(self.allocation == value));
+                            if response.clicked() {
                                 match self.session.apply(Command::Allocate(value)) {
                                     Ok(()) => self.allocation = value,
                                     Err(err) => self.notice = format!("{err:?}"),
                                 }
                             }
+                            response.on_hover_text("Expected operating earnings at current quotes, including expenses and depreciation");
                         }
                     });
+                    if enabled {
+                        if let Ok(plan) = OperatingPlan::estimate(self.session.world(), self.allocation) {
+                            cols[1].separator();
+                            cols[1].label(egui::RichText::new("NEXT CLOSE / ESTIMATE").monospace().color(color(p.accent)));
+                            cols[1].label(egui::RichText::new(money(plan.expected_earnings)).size(22.0).strong());
+                            cols[1].small(format!("Revenue {} · Costs {}", money(plan.expected_revenue), money(plan.expense)));
+                            cols[1].label(format!("{} coins · {} AI jobs", plan.coin_rewards, plan.inference_jobs));
+                            cols[1].small("Current quotes and rival policies; agent earnings use expected reliability. Not guaranteed cash income.");
+                        }
+                    }
                     if let Some(report) = self.session.last() {
                         if let Some(r) = report.settlements[0] {
                             let used = r.mining_units + r.inference_units;

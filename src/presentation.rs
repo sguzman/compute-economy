@@ -155,6 +155,47 @@ impl Overview {
     }
 }
 
+/// One-day operating estimate under the current published market and rival
+/// policies. Agent premiums use expected reliability, never the hidden RNG
+/// result. No next-day quote, dividend or speculative trade gain is exposed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OperatingPlan {
+    pub mining_work: i64,
+    pub coin_rewards: i64,
+    pub inference_jobs: i64,
+    pub expected_revenue: i128,
+    pub expense: i128,
+    pub expected_earnings: i128,
+}
+
+impl OperatingPlan {
+    pub fn estimate(
+        world: &crate::economy::shared::World,
+        allocation: u8,
+    ) -> Result<Self, Error> {
+        let mut candidate = world.clone();
+        candidate.allocate(allocation)?;
+        let report = candidate.advance()?;
+        let r = report.settlements[0].ok_or(Error::Insolvent)?;
+        let agent_expected = i128::from(r.agent_jobs) * 12 * 80 / 100;
+        let expected_revenue = i128::from(r.mining_revenue)
+            + i128::from(r.inference_revenue)
+            + agent_expected;
+        let expense = i128::from(r.energy_cost)
+            + i128::from(r.agent_cost)
+            + i128::from(r.interest_cost)
+            + i128::from(r.depreciation);
+        Ok(Self {
+            mining_work: r.mining_units,
+            coin_rewards: report.coin_rewards[0],
+            inference_jobs: r.inference_units,
+            expected_revenue,
+            expense,
+            expected_earnings: expected_revenue - expense,
+        })
+    }
+}
+
 pub fn money(cents: i128) -> String {
     let magnitude = cents.unsigned_abs();
     let digits = (magnitude / 100).to_string();
@@ -180,6 +221,44 @@ mod tests {
         assert_eq!(money(1_016_357), "$10,163.57");
         assert_eq!(money(-1), "-$0.01");
         assert!(money(i128::MIN).starts_with("-$"));
+    }
+
+    #[test]
+    fn operating_preview_is_read_only_and_matches_known_settlement_terms() {
+        use crate::economy::PowerRegion;
+        use crate::economy::shared::World;
+        let mut world = World::new(1_000_000, 42, PowerRegion::LowCost).unwrap();
+        world.buy(Hardware::Efficient, 1).unwrap();
+        world.set_agent_slots(10).unwrap();
+        let before = world.clone();
+        for allocation in [0, 50, 100] {
+            let plan = OperatingPlan::estimate(&world, allocation).unwrap();
+            assert_eq!(world, before);
+            let mut actual = world.clone();
+            actual.allocate(allocation).unwrap();
+            let report = actual.advance().unwrap();
+            let r = report.settlements[0].unwrap();
+            assert_eq!(plan.mining_work, r.mining_units);
+            assert_eq!(plan.coin_rewards, report.coin_rewards[0]);
+            assert_eq!(plan.inference_jobs, r.inference_units);
+            assert_eq!(
+                plan.expected_revenue,
+                i128::from(r.mining_revenue)
+                    + i128::from(r.inference_revenue)
+                    + i128::from(r.agent_jobs) * 12 * 80 / 100
+            );
+            assert_eq!(
+                plan.expense,
+                i128::from(r.energy_cost)
+                    + i128::from(r.agent_cost)
+                    + i128::from(r.interest_cost)
+                    + i128::from(r.depreciation)
+            );
+            assert_eq!(
+                plan.expected_earnings,
+                plan.expected_revenue - plan.expense
+            );
+        }
     }
 
     #[test]
