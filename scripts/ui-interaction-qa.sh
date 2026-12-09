@@ -94,3 +94,25 @@ if tail -n "+$((cursor + 1))" "$log" | grep -E '^qa-day: [0-9]+$' >/dev/null; th
   exit 1
 fi
 echo 'Native automatic clock and pause verified.'
+
+# Play a second mission using only information available in the actual HQ.
+click_control purchase-efficient
+expect '^qa-capacity: 60$'
+click_control page-Operations
+click_control agents-10
+expect '^qa-agents: 10$'
+click_control page-Overview
+for day in $(seq 2 30); do
+  sleep 0.3
+  best=$(awk '$1=="qa-plan:" {v[$2]=$3} END {for (p in v) if (!found || v[p]>max) {found=1; max=v[p]; best=p}; if(found) print best}' "$log")
+  test -n "$best"
+  click_control "allocate-$best"
+  expect "^qa-allocation: $best$"
+  click_control advance
+  expect "^qa-day: $day$"
+  outcome=$(awk '$1=="qa-outcome:" {last=$2} END {print last}' "$log")
+  if [[ "$outcome" != Active ]]; then break; fi
+done
+[[ "$outcome" == Won || "$outcome" == Lost ]]
+echo "Native visible-forecast Bootstrap policy finished: $outcome on day $day"
+bash ../../scripts/capture-ui.sh "$pid" screenshots/forecast-mission-outcome.png

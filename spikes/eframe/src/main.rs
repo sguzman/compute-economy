@@ -359,12 +359,30 @@ impl Dashboard {
             }
             cols[1].heading("AI service upgrades");
             cols[1].label(egui::RichText::new(format!("{slots} active slots")).size(22.0).color(color(p.accent)));
-            if cols[1].add_enabled(enabled, egui::Slider::new(&mut slots, 0..=20).text("Slots")).changed() {
+            let agent_slider = cols[1].add_enabled(enabled, egui::Slider::new(&mut slots, 0..=20).text("Slots"));
+            self.trace_control(&cols[1], &agent_slider, "agent-slider");
+            if agent_slider.changed() {
                 self.notice = match self.session.apply(Command::Agents(slots)) {
                     Ok(()) => format!("Agent subscription updated to {slots} slots"),
                     Err(err) => format!("{err:?}"),
                 };
             }
+            cols[1].horizontal_wrapped(|ui| {
+                for count in [0, 5, 10, 20] {
+                    let button = ui.add_enabled(enabled, egui::Button::new(format!("{count} slots")).selected(slots == count));
+                    self.trace_control(ui, &button, &format!("agents-{count}"));
+                    if button.clicked() {
+                        match self.session.apply(Command::Agents(count)) {
+                            Ok(()) => {
+                                slots = count;
+                                self.notice = format!("Agent subscription updated to {count} slots");
+                                if self.qa_trace { eprintln!("qa-agents: {count}"); }
+                            }
+                            Err(err) => self.notice = format!("{err:?}"),
+                        }
+                    }
+                }
+            });
             cols[1].label(format!("Daily subscription: {}", money(i128::from(slots) * 5)));
             cols[1].small("One enhancement attempt per fulfilled inference job and slot. 80% reliability, $0.12 premium for success.");
             if let Some(r) = self.session.last().and_then(|r| r.settlements[0]) {
@@ -780,9 +798,16 @@ impl Dashboard {
                             let preview = OperatingPlan::estimate(self.session.world(), value).ok();
                             let caption = preview.map_or(label.to_owned(), |p| format!("{label}: {}", money(p.expected_earnings)));
                             let response = ui.add_enabled(enabled, egui::Button::new(caption).selected(self.allocation == value));
+                            self.trace_control(ui, &response, &format!("allocate-{value}"));
+                            if self.qa_trace && enabled {
+                                if let Some(plan) = preview { eprintln!("qa-plan: {value} {}", plan.expected_earnings); }
+                            }
                             if response.clicked() {
                                 match self.session.apply(Command::Allocate(value)) {
-                                    Ok(()) => self.allocation = value,
+                                    Ok(()) => {
+                                        self.allocation = value;
+                                        if self.qa_trace { eprintln!("qa-allocation: {value}"); }
+                                    },
                                     Err(err) => self.notice = format!("{err:?}"),
                                 }
                             }

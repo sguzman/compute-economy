@@ -169,18 +169,14 @@ pub struct OperatingPlan {
 }
 
 impl OperatingPlan {
-    pub fn estimate(
-        world: &crate::economy::shared::World,
-        allocation: u8,
-    ) -> Result<Self, Error> {
+    pub fn estimate(world: &crate::economy::shared::World, allocation: u8) -> Result<Self, Error> {
         let mut candidate = world.clone();
         candidate.allocate(allocation)?;
         let report = candidate.advance()?;
         let r = report.settlements[0].ok_or(Error::Insolvent)?;
         let agent_expected = i128::from(r.agent_jobs) * 12 * 80 / 100;
-        let expected_revenue = i128::from(r.mining_revenue)
-            + i128::from(r.inference_revenue)
-            + agent_expected;
+        let expected_revenue =
+            i128::from(r.mining_revenue) + i128::from(r.inference_revenue) + agent_expected;
         let expense = i128::from(r.energy_cost)
             + i128::from(r.agent_cost)
             + i128::from(r.interest_cost)
@@ -254,10 +250,7 @@ mod tests {
                     + i128::from(r.interest_cost)
                     + i128::from(r.depreciation)
             );
-            assert_eq!(
-                plan.expected_earnings,
-                plan.expected_revenue - plan.expense
-            );
+            assert_eq!(plan.expected_earnings, plan.expected_revenue - plan.expense);
         }
     }
 

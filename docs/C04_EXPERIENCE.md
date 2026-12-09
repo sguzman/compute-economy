@@ -26,3 +26,6 @@ Both CI suites passed for R2. Inspected real screenshots: HQ had unused horizont
 
 ## R3 verification increment 2
 Both CI lanes passed and actual 960x540 captures verified accessible equipment install, day step, coin round trip and all page navigation. Reviewed nine images; weak small typography, missing arrow glyph and unused planning space were observed. Added read-only one-day operating preview: current market and known rival policies, expected agent reliability, includes depreciation/interest; no future prices or hidden stochastic result shown. Presets display estimated earnings, chosen allocation shows projected costs and output. Larger small text, visible slider track and text glyph corrections. CI pending; production aesthetic remains unresolved.
+
+## R3 visible-forecast playthrough
+Actual new 960x540 capture confirms projections and equipment buttons visible. Graphical regression passed; Cargo formatting correction applied. Native test now exercises a complete Bootstrap policy choosing among player-visible HQ forecasts and agent shortcuts, recording its actual terminal outcome. No guarantee of win or claim of final aesthetics. Await verification.
