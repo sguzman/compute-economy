@@ -1,7 +1,7 @@
 name: UI renderer spike
 on:
   push:
-    paths: ['spikes/eframe/**', 'src/**', 'assets/facility/**', 'scripts/capture-ui.sh', 'scripts/ui-interaction-qa.sh', '.github/workflows/ui-spike.yml']
+    paths: ['spikes/eframe/**', 'src/**', 'assets/facility/**', 'scripts/capture-ui.sh', 'scripts/ui-interaction-qa.sh', 'scripts/ui-small-qa.sh', '.github/workflows/ui-spike.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -60,10 +60,13 @@ jobs:
       - name: Native mouse and keyboard smoke
         working-directory: spikes/eframe
         run: xvfb-run -a -s '-screen 0 1920x1080x24' bash ../../scripts/ui-interaction-qa.sh
+      - name: Small-window playability and page captures
+        working-directory: spikes/eframe
+        run: xvfb-run -a -s '-screen 0 960x540x24' bash ../../scripts/ui-small-qa.sh
       - name: Emit compact archival evidence
         working-directory: spikes/eframe
         run: |
-          for name in 1280x720-dark-standard 1920x1080-light-standard interaction-after; do
+          for name in 1280x720-dark-standard 1920x1080-light-standard interaction-after small-hq small-Operations small-Markets small-Finance small-Companies small-News small-Mission; do
             convert "screenshots/$name.png" -resize 960x540 -quality 82 "/tmp/$name.jpg"
             sha256sum "/tmp/$name.jpg"
             base64 -w 2048 "/tmp/$name.jpg" | sed "s/^/ARCHIVE:$name:/"

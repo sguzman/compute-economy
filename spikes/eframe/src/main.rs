@@ -459,11 +459,14 @@ impl Dashboard {
                     ("Buy", Command::BuyCoins(n), n <= supply && value <= i128::from(cash)),
                     ("Sell", Command::SellCoins(n), n <= coins),
                 ] {
-                    if ui.add_enabled(enabled && valid, egui::Button::new(label)).clicked() {
+                    let order = ui.add_enabled(enabled && valid, egui::Button::new(label));
+                    self.trace_control(ui, &order, &format!("coin-{label}"));
+                    if order.clicked() {
                         self.notice = match self.session.apply(command) {
                             Ok(()) => format!("{label} filled: {n} coins · {}", money(value)),
                             Err(err) => format!("{err:?}"),
                         };
+                        if self.qa_trace { eprintln!("qa-coins: {}", self.session.world().firms()[0].coins()); }
                     }
                 }
             });
@@ -680,8 +683,10 @@ impl Dashboard {
             .show(ui, |ui| {
                 ui.set_min_width(ui.available_width());
                 ui.label(egui::RichText::new(name).monospace().strong().color(color(p.accent)));
-                ui.label(egui::RichText::new(role).small().weak());
+                ui.spacing_mut().item_spacing.y = 4.0;
+                if ui.ctx().screen_rect().height() >= 700.0 { ui.label(egui::RichText::new(role).small().weak()); }
                 // Stylized equipment schematic, not an extra simulation entity.
+                if ui.ctx().screen_rect().height() >= 700.0 {
                 let (response, painter) = ui.allocate_painter(egui::vec2(ui.available_width().min(200.0), 30.0), egui::Sense::hover());
                 let modules = match tier { Hardware::Entry => 1, Hardware::Balanced => 2, Hardware::Efficient => 3 };
                 let box_width = (response.rect.width() - 8.0) / 3.0;
@@ -689,6 +694,7 @@ impl Dashboard {
                     let rect = egui::Rect::from_min_size(response.rect.min + egui::vec2(n as f32 * (box_width + 3.0), 3.0), egui::vec2(box_width, 24.0));
                     painter.rect_filled(rect, 3.0, color(p.border));
                     painter.rect_filled(egui::Rect::from_min_size(rect.min + egui::vec2(5.0, 6.0), egui::vec2(3.0, 12.0)), 1.0, color(p.accent));
+                }
                 }
                 ui.label(format!("+{} compute · {} W", tier.capacity(), tier.watts()));
                 let firm = &self.session.world().firms()[0];
@@ -718,6 +724,7 @@ impl Dashboard {
         let p = self.prefs.theme.palette();
         let enabled = self.can_advance();
         let texture = self.facility_texture(ctx, view.facility.asset_key());
+        let three_columns = ui.available_width() >= 870.0;
         let next = match view.capacity { ..=0 => 1, 1..=29 => 30, 30..=119 => 120, _ => 120 };
         ui.horizontal_wrapped(|ui| {
             ui.label(egui::RichText::new("HEADQUARTERS").monospace().small().color(color(p.accent)));
@@ -729,11 +736,11 @@ impl Dashboard {
             .inner_margin(egui::Margin::same(12))
             .show(ui, |ui| {
                 ui.set_min_width(ui.available_width());
-                ui.columns(2, |cols| {
+                ui.columns(if three_columns { 3 } else { 2 }, |cols| {
                     cols[0].label(egui::RichText::new(view.facility.label()).size(22.0).strong());
                     if let Some(texture) = &texture {
                         let size = texture.size_vec2();
-                        let max_height = (ctx.screen_rect().height() * 0.43).clamp(150.0, 360.0);
+                        let max_height = (ctx.screen_rect().height() * 0.48).clamp(145.0, 480.0);
                         let width = cols[0].available_width().min(max_height * size.x / size.y);
                         let response = cols[0].add(egui::Image::new((texture.id(), egui::vec2(width, width * size.y / size.x))).sense(egui::Sense::click()));
                         if response.clicked() { self.page = Page::Operations; }
@@ -783,6 +790,12 @@ impl Dashboard {
                     } else {
                         cols[1].small("Set an allocation, then run the clock to settle your first day.");
                     }
+                    if three_columns {
+                        cols[2].heading("Expand facility");
+                        for tier in [Hardware::Entry, Hardware::Balanced, Hardware::Efficient] {
+                            self.market_card(&mut cols[2], tier, enabled);
+                        }
+                    }
                 });
             });
         if self.session.mode() == Mode::Bootstrap {
@@ -792,6 +805,7 @@ impl Dashboard {
                 if ui.button("Mission briefing").clicked() { self.page = Page::Mission; }
             });
         }
+        if !three_columns {
         ui.horizontal_wrapped(|ui| {
             ui.heading("Expand your facility");
             ui.small("Install equipment to increase productive capacity");
@@ -806,6 +820,7 @@ impl Dashboard {
             for tier in [Hardware::Entry, Hardware::Balanced, Hardware::Efficient] {
                 self.market_card(ui, tier, enabled);
             }
+        }
         }
         ui.separator();
         self.cash_chart(ui);
@@ -920,7 +935,8 @@ impl eframe::App for Dashboard {
 
 fn main() -> eframe::Result {
     let large = std::env::args().any(|arg| arg == "--large");
-    let size: [f32; 2] = if large { [1920.0, 1080.0] } else { [1280.0, 720.0] };
+    let small = std::env::args().any(|arg| arg == "--small");
+    let size: [f32; 2] = if small { [960.0, 540.0] } else if large { [1920.0, 1080.0] } else { [1280.0, 720.0] };
     eframe::run_native(
         "Compute Economy — integrated prototype",
         eframe::NativeOptions {

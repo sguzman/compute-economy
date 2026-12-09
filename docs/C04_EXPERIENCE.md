@@ -20,3 +20,6 @@ Operations now compares actual spot/fixed prices and grid limits, exposes agent 
 
 ## R2 increment 2
 Mission briefing now gives actionable steps, objective progress, deadline and terminal result; reset confirmation pauses the clock. Market wire categorizes actual news into companies, prices and competition, with implications for decisions, filter and empty state. Page-specific scrolling avoids inheriting a long feed offset on HQ. Treasury borrow checker correction applied after graphical CI failure; current build awaits CI. Small-window layout, all-screen screenshot evidence and expanded tests remain open.
+
+## R3 verification increment 1
+Both CI suites passed for R2. Inspected real screenshots: HQ had unused horizontal space and purchase buttons fell below the initial 720p viewport. New three-column HQ places installs alongside the main facility and operating plan at >=870 logical pixels; short windows omit decorative card schematic. Added 960x540 compact fixture, purchase/day/coin roundtrip smoke and all-page screenshot capture. New CI pending. Still no production or owner experience approval.
