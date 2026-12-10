@@ -1493,7 +1493,7 @@ impl eframe::App for Dashboard {
             self.replace_from_menu = false;
             self.set_screen(Screen::Paused);
             self.notice = "Save if needed, then confirm replacement and choose Quit to exit.".into();
-            return;
+            if self.qa_trace { eprintln!("qa-window-close-cancelled"); }
         }
         if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
             match self.screen {

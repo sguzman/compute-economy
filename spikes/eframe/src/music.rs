@@ -1,13 +1,14 @@
 //! Provisional soundtrack playback. Offline WAVs from the original audition score.
 //! One stereo stream; scene and volume changes are smoothed on the writer thread.
-use std::{fs, io::{self, Write}, path::{Path, PathBuf}, process::{Command, Stdio}, sync::{Arc, Mutex, atomic::{AtomicBool, AtomicU8, Ordering}}, thread::{self, JoinHandle}, time::{Duration, Instant}};
+use std::{fs, io::{self, Read, Write}, path::{Path, PathBuf}, process::{Command, Stdio}, sync::{Arc, Mutex, atomic::{AtomicBool, AtomicU8, Ordering}}, thread::{self, JoinHandle}, time::{Duration, Instant}};
 const RATE: usize = 32_000;
 const BLOCK: usize = 512;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Scene { Title = 0, Game = 1 }
 fn read_track(path: &Path) -> io::Result<Vec<[i16;2]>> {
     // Only the canonical 44-byte PCM header written by render-score.rs is accepted.
-    let data = fs::read(path)?;
+    let mut data = Vec::new();
+    fs::File::open(path)?.take(40_000_045).read_to_end(&mut data)?;
     let invalid = || io::Error::new(io::ErrorKind::InvalidData, "Expected canonical 32kHz stereo PCM WAV");
     if data.len() < 48 || data.len() > 40_000_044 || &data[..4] != b"RIFF"
         || &data[8..16] != b"WAVEfmt " || &data[36..40] != b"data"

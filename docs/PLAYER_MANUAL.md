@@ -393,7 +393,8 @@ The game's balance experiments compared a wide range of policies and seeds. One 
 - **Save / Load (pause or title menu):** save the full versioned command journal and reconstruct the same session, including deterministic market history, equipment, trades and scenario outcome. Loading pauses time. There is one active save slot per configured path; Save replaces it. Do not rely on an autosave.
 - **Dark / Light (Settings):** visual preference only. Theme, density and sound effects are stored in a separate local settings file (XDG_CONFIG_HOME or ~/.config/compute-economy/settings.ce).
 - **Compact / Standard / Comfortable (Settings):** compact, standard and comfortable display density; no effect on economics.
-- **Sound effects (Settings):** optional interaction cues. The rejected static ambience was removed in the C06 corrective revision.
+- **Sound effects (Settings):** optional interaction cues with independent level. The rejected static ambience was removed.
+- **Music (Settings):** opt-in provisional original soundtrack, with independent volume. Title music is Latent Capital; gameplay music is Quiet Infrastructure. Music continues through ordinary page navigation and pause/settings, and crossfades on title/game transitions. Music and effects settings persist locally.
 - **Replace session:** intentionally allows restarting. Unsaved progress can be lost.
 - Keyboard operation supports focus navigation, button activation, and arrow adjustment of custom faders. Mouse control is the main interface.
 

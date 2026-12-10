@@ -9,12 +9,13 @@ rm -f "$COMPUTE_ECONOMY_SAVE" "$COMPUTE_ECONOMY_SETTINGS"
 # Exercise the real audio subprocess and raw PCM pipe without an audio device.
 mock_audio=$(mktemp -d)
 export CE_QA_AUDIO_LOG="$PWD/screenshots/audio-pcm.log"
-rm -f "$CE_QA_AUDIO_LOG"
+rm -f "$CE_QA_AUDIO_LOG" "$CE_QA_AUDIO_LOG.pids"
 cat > "$mock_audio/paplay" <<'MOCK'
 #!/usr/bin/env bash
 set -euo pipefail
 if [[ " $* " == *" --channels=2 "* ]]; then
   printf 'music-start\n' >> "$CE_QA_AUDIO_LOG"
+  printf '%s\n' "$$" >> "$CE_QA_AUDIO_LOG.pids"
   exec ffmpeg -nostdin -v error -re -f s16le -ar 32000 -ac 2 -i pipe:0 -f null -
 fi
 bytes=$(wc -c)
@@ -83,6 +84,15 @@ xdotool windowfocus --sync "$window"
 bash ../../scripts/capture-ui.sh "$pid" screenshots/title-menu.png
 click_control menu-settings
 expect '^qa-screen: Settings$'
+click_control menu-music-toggle
+expect '^qa-music-volume: 30$'
+for _ in $(seq 1 40); do
+  if [[ -s "$CE_QA_AUDIO_LOG.pids" ]]; then break; fi
+  sleep 0.2
+done
+test -s "$CE_QA_AUDIO_LOG.pids"
+music_pid=$(head -n1 "$CE_QA_AUDIO_LOG.pids")
+kill -0 "$music_pid"
 click_control menu-back
 expect '^qa-screen: Title$'
 click_control menu-help
@@ -95,24 +105,32 @@ bash ../../scripts/capture-ui.sh "$pid" screenshots/new-game-menu.png
 click_control menu-sandbox
 expect '^qa-scenario-start: Sandbox 0$'
 expect '^qa-screen: Playing$'
+expect '^qa-music-scene: Game$'
+sleep 1.3
+kill -0 "$music_pid"
+test "$(wc -l < "$CE_QA_AUDIO_LOG.pids")" = 1
 cursor=$(wc -l < "$log")
 xdotool key Escape
 expect '^qa-screen: Paused$'
+wait_for '^qa-control: menu-resume [0-9]+ [0-9]+$' "$cursor"
+sleep 0.35
 bash ../../scripts/capture-ui.sh "$pid" screenshots/pause-menu.png
 click_control menu-resume
 expect '^qa-screen: Playing$'
 echo 'Native cold startup title, settings, help and new-game selection passed.'
 open_settings
-click_control menu-music-toggle
-expect '^qa-music-volume: 30$'
-for _ in $(seq 1 40); do
-  if grep -qx music-start "$CE_QA_AUDIO_LOG" 2>/dev/null; then break; fi
-  sleep 0.2
-done
-grep -qx music-start "$CE_QA_AUDIO_LOG"
+kill -0 "$music_pid"
+test "$(wc -l < "$CE_QA_AUDIO_LOG.pids")" = 1
+bash ../../scripts/capture-ui.sh "$pid" screenshots/audio-settings.png
 click_control menu-music-toggle
 expect '^qa-music-volume: 0$'
-echo 'Native soundtrack opt-in and mute reached stereo backend.'
+for _ in $(seq 1 40); do
+  if ! kill -0 "$music_pid" 2>/dev/null; then break; fi
+  sleep 0.15
+done
+if kill -0 "$music_pid" 2>/dev/null; then echo 'Muted stereo stream failed to stop' >&2; exit 1; fi
+test "$(wc -l < "$CE_QA_AUDIO_LOG.pids")" = 1
+echo 'Native music opt-in, title-to-game scene change, pause/settings continuity and mute cleanup passed.'
 click_control menu-sound
 expect '^qa-sound: true$'
 for _ in $(seq 1 30); do
@@ -386,3 +404,29 @@ pid=$!
 cursor=$(wc -l < "$log")
 wait_for '^qa-settings-start: Light Standard false$'
 echo 'Native settings persisted across process restart.'
+window=$(xdotool search --sync --onlyvisible --pid "$pid" | head -n1)
+xdotool windowfocus --sync "$window"
+click_control menu-new
+expect '^qa-screen: NewGame$'
+click_control menu-sandbox
+expect '^qa-scenario-start: Sandbox 0$'
+gcc -O2 ../../scripts/send-window-close.c -o "$mock_audio/send-window-close" -lX11
+cursor=$(wc -l < "$log")
+"$mock_audio/send-window-close" "$window"
+expect '^qa-window-close-cancelled$'
+expect '^qa-screen: Paused$'
+wait_for '^qa-control: menu-resume [0-9]+ [0-9]+$' "$cursor"
+kill -0 "$pid"
+click_control menu-resume
+expect '^qa-screen: Playing$'
+click_control open-pause
+expect '^qa-screen: Paused$'
+click_control menu-confirm-load
+click_control menu-quit
+for _ in $(seq 1 30); do
+  if ! kill -0 "$pid" 2>/dev/null; then break; fi
+  sleep 0.2
+done
+if kill -0 "$pid" 2>/dev/null; then echo 'Confirmed Quit did not close the process' >&2; exit 1; fi
+wait "$pid"
+echo 'Native window-close guard preserved session; explicit confirmed Quit succeeded.'
