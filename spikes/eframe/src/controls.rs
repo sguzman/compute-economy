@@ -16,6 +16,7 @@ pub struct Control {
     label: String,
     kind: Kind,
     selected: bool,
+    menu: bool,
 }
 
 impl Control {
@@ -24,7 +25,13 @@ impl Control {
             label: label.into(),
             kind: Kind::Action,
             selected: false,
+            menu: false,
         }
+    }
+
+    pub fn menu(mut self) -> Self {
+        self.menu = true;
+        self
     }
 
     pub fn primary(mut self) -> Self {
@@ -48,6 +55,7 @@ impl Control {
             label: label.into(),
             kind: Kind::Tab,
             selected,
+            menu: false,
         }
     }
 }
@@ -75,12 +83,12 @@ impl egui::Widget for Control {
     fn ui(self, ui: &mut egui::Ui) -> egui::Response {
         let p = palette(ui);
         let enabled = ui.is_enabled();
-        let font = egui::FontId::proportional(15.0);
+        let font = egui::FontId::proportional(if self.menu { 18.0 } else { 15.0 });
         let galley = ui.painter().layout_no_wrap(self.label.clone(), font, rgb(p.text));
         let padding = if self.kind == Kind::Tab { 18.0 } else { 16.0 };
         let size = egui::vec2(
-            (galley.size().x + padding).max(30.0),
-            ui.spacing().interact_size.y.max(galley.size().y + 6.0),
+            if self.menu { ui.available_width().min(330.0).max(galley.size().x + padding) } else { (galley.size().x + padding).max(30.0) },
+            if self.menu { 37.0 } else { ui.spacing().interact_size.y.max(galley.size().y + 6.0) },
         );
         let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
         response.widget_info(|| {

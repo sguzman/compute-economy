@@ -64,6 +64,7 @@ struct Dashboard {
     screen: Screen,
     menu_origin: Screen,
     has_session: bool,
+    quit_authorized: bool,
     replace_from_menu: bool,
     page: Page,
     speed: Speed,
@@ -132,6 +133,7 @@ impl Dashboard {
             screen: if direct { Screen::Playing } else { Screen::Title },
             menu_origin: Screen::Title,
             has_session: direct,
+            quit_authorized: false,
             replace_from_menu: false,
             session,
             save_path,
@@ -508,24 +510,30 @@ impl Dashboard {
         let p = self.prefs.theme.palette();
         let artwork = if self.screen == Screen::Title { self.facility_texture(ctx, "facility-expanded") } else { None };
         egui::CentralPanel::default().show(ctx, |ui| {
-            egui::ScrollArea::vertical().id_salt(format!("front-{:?}", self.screen)).show(ui, |ui| {
-                ui.set_max_width(1100.0);
-                ui.add_space(18.0);
+            let width = ui.available_width().min(1240.0);
+            let inset = ((ui.available_width() - width) * 0.5).max(0.0);
+            ui.horizontal_top(|ui| {
+            ui.add_space(inset);
+            ui.allocate_ui_with_layout(egui::vec2(width, ui.available_height()), egui::Layout::top_down(egui::Align::Min), |ui| {
+            ui.set_width(width);
+            egui::ScrollArea::vertical().auto_shrink([false, false]).id_salt(format!("front-{:?}", self.screen)).show(ui, |ui| {
+                ui.set_width(width);
+                ui.add_space(if ui.available_height() > 650.0 { 44.0 } else { 8.0 });
                 ui.label(egui::RichText::new("COMPUTE ECONOMY  /  CAPITAL · CAPACITY · CONTROL").monospace().small().color(color(p.accent)));
                 match self.screen {
                     Screen::Title | Screen::Paused => {
                         let paused = self.screen == Screen::Paused;
                         ui.label(egui::RichText::new(if paused { "Game paused" } else { "Compute Economy" }).font(typography::heading(46.0)));
                         ui.label(if paused { "Manage this session. Time is stopped." } else { "Build a company. Outlast the market." });
-                        ui.add_space(12.0);
+                        ui.add_space(16.0);
                         ui.columns(2, |cols| {
                             let ui = &mut cols[0];
                             if self.has_session {
-                                let resume = ui.add(Control::new("Resume current game").primary());
+                                let resume = ui.add(Control::new("Resume current game").menu().primary());
                                 self.trace_control(ui, &resume, "menu-resume");
                                 ui.small(format!("Day {} · {}", self.day, self.session.mode().label()));
                                 if resume.clicked() { self.set_screen(Screen::Playing); }
-                                let save = controls::button(ui, "Save game");
+                                let save = ui.add(Control::new("Save game").menu());
                                 self.trace_control(ui, &save, "menu-save");
                                 if save.clicked() {
                                     self.notice = match self.save_session() {
@@ -537,7 +545,7 @@ impl Dashboard {
                                     };
                                 }
                             }
-                            let new = ui.add(Control::new("New game"));
+                            let new = ui.add(Control::new("New game").menu());
                             self.trace_control(ui, &new, "menu-new");
                             if new.clicked() {
                                 self.replace_from_menu = false;
@@ -546,7 +554,7 @@ impl Dashboard {
                                 self.set_screen(Screen::NewGame);
                             }
                             ui.small("Choose a scenario or open-ended sandbox.");
-                            let load = ui.add_enabled(self.save_path.is_file(), Control::new("Load saved game"));
+                            let load = ui.add_enabled(self.save_path.is_file(), Control::new("Load saved game").menu());
                             self.trace_control(ui, &load, "menu-load");
                             if load.clicked() {
                                 if self.has_session && !self.replace_from_menu {
@@ -573,40 +581,55 @@ impl Dashboard {
                                 self.trace_control(ui, &confirm, "menu-confirm-load");
                                 ui.small("Loading replaces unsaved progress. Resume preserves it.");
                             }
-                            let settings = controls::button(ui, "Settings");
+                            let settings = ui.add(Control::new("Settings").menu());
                             self.trace_control(ui, &settings, "menu-settings");
                             if settings.clicked() {
                                 self.menu_origin = if paused { Screen::Paused } else { Screen::Title };
                                 self.set_screen(Screen::Settings);
                             }
-                            let help = controls::button(ui, "How to play");
+                            let help = ui.add(Control::new("How to play").menu());
                             self.trace_control(ui, &help, "menu-help");
                             if help.clicked() {
                                 self.menu_origin = if paused { Screen::Paused } else { Screen::Title };
                                 self.set_screen(Screen::Help);
                             }
                             if paused {
-                                let title = controls::button(ui, "Return to title");
+                                let title = ui.add(Control::new("Return to title").menu());
                                 self.trace_control(ui, &title, "menu-title");
                                 if title.clicked() {
                                     self.replace_from_menu = false;
                                     self.set_screen(Screen::Title);
                                 }
                             }
-                            let quit = controls::button(ui, "Quit");
+                            let quit = ui.add(Control::new("Quit").menu());
                             self.trace_control(ui, &quit, "menu-quit");
                             if quit.clicked() {
                                 if self.has_session && !self.replace_from_menu {
                                     self.notice = "Save your game if needed, then allow replacement to quit.".into();
-                                } else { ctx.send_viewport_cmd(egui::ViewportCommand::Close); }
+                                } else {
+                                    self.quit_authorized = true;
+                                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                                }
                             }
                             if !self.notice.is_empty() { ui.label(&self.notice); }
                             if let Some(texture) = &artwork {
                                 let size = texture.size_vec2();
-                                let width = cols[1].available_width().min(520.0);
+                                let width = cols[1].available_width().min(640.0);
                                 cols[1].add(egui::Image::new((texture.id(), egui::vec2(width, width * size.y / size.x))));
+                                cols[1].small("CAPACITY / CAPITAL / COMPETITION");
+                            } else if paused {
+                                let firm = &self.session.world().firms()[0];
+                                controls::panel(&mut cols[1], |ui| {
+                                    ui.heading(self.session.mode().label());
+                                    ui.label(format!("Day {} · {:?}", self.day, self.session.outcome()));
+                                    ui.separator();
+                                    ui.label("Liquid cash");
+                                    ui.heading(money(firm.accounts().cash().into()));
+                                    ui.label("Group equity");
+                                    ui.heading(money(self.session.world().group_net_assets()));
+                                    ui.small("The session is preserved in memory. Save before leaving if you want to continue another time.");
+                                });
                             }
-                            cols[1].small("An offline strategy simulation of the contemporary technology economy.");
                         });
                     }
                     Screen::NewGame => {
@@ -694,6 +717,8 @@ impl Dashboard {
                         self.set_screen(self.menu_origin);
                     }
                 }
+            });
+            });
             });
         });
         if self.applied != Some(self.prefs) { ctx.request_repaint(); }
@@ -1429,6 +1454,13 @@ impl eframe::App for Dashboard {
             self.applied_zoom = Some(zoom);
         }
         self.apply_style(ctx);
+        if ctx.input(|i| i.viewport().close_requested()) && self.has_session && !self.quit_authorized {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.replace_from_menu = false;
+            self.set_screen(Screen::Paused);
+            self.notice = "Save if needed, then confirm replacement and choose Quit to exit.".into();
+            return;
+        }
         if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
             match self.screen {
                 Screen::Playing => {

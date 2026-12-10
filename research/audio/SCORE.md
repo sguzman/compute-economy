@@ -20,3 +20,6 @@ rustc --edition=2024 -O render-score.rs -o /tmp/ce-render-score
 ```
 
 See [source bank](meta-piano/README.md) and workflow `.github/workflows/audio-audition.yml`. The audition outputs are not release assets. Do not bundle until accepted and playback tested. Original score and code follow the repository license; the underlying recordings remain CC0.
+
+## Verified audition render
+[Run 48440995913](https://github.com/sguzman/compute-economy/actions/runs/48440995913) passed; [audition archive](https://github.com/sguzman/compute-economy/actions/runs/48440995913/artifacts/16352133060) contains both WAV and OGG tracks. Subjective listening remains pending. Artifact is temporary; renderer/source bank are durable.
