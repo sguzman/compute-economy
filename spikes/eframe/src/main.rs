@@ -7,6 +7,7 @@ mod controls;
 mod audio;
 mod hardware_art;
 mod typography;
+mod settings;
 use controls::Control;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -75,6 +76,9 @@ struct Dashboard {
     acquisition_target: Option<usize>,
     news_filter: u8,
     prefs: Preferences,
+    settings_path: std::path::PathBuf,
+    settings_writable: bool,
+    settings_error: String,
     allocation: u8,
     day: u64,
     notice: String,
@@ -94,8 +98,23 @@ impl Dashboard {
     fn new(ctx: &egui::Context) -> Self {
         typography::install(ctx);
         let args: Vec<String> = std::env::args().collect();
-        let theme = if args.iter().any(|a| a == "--light") { Theme::Light } else { Theme::Dark };
-        let density = if args.iter().any(|a| a == "--compact") { Density::Compact } else if args.iter().any(|a| a == "--comfortable") { Density::Comfortable } else { Density::Standard };
+        let settings_path = settings::path();
+        // Fixtures and command-line overrides never overwrite normal player preferences.
+        let fixture = args.iter().any(|a| a == "--direct-play" || a.starts_with("--facility-"));
+        let writable = !fixture && (!args.iter().any(|a| a == "--qa-trace") || std::env::var_os("COMPUTE_ECONOMY_SETTINGS").is_some());
+        let (stored, settings_error) = if fixture || (args.iter().any(|a| a == "--qa-trace") && !writable) {
+            (settings::Settings::default(), String::new())
+        } else {
+            match settings::Settings::read(&settings_path) {
+                Ok(value) => (value, String::new()),
+                Err(err) => (settings::Settings::default(), format!("Settings could not be read: {err}. Defaults used; changing a setting replaces the file.")),
+            }
+        };
+        let theme = if args.iter().any(|a| a == "--light") { Theme::Light } else { stored.prefs.theme };
+        let density = if args.iter().any(|a| a == "--compact") { Density::Compact } else if args.iter().any(|a| a == "--comfortable") { Density::Comfortable } else { stored.prefs.density };
+        let mut audio = audio::Audio::new();
+        if stored.effects { audio.set_enabled(true); }
+        if args.iter().any(|a| a == "--qa-trace") { eprintln!("qa-settings-start: {theme:?} {density:?} {}", audio.enabled()); }
         let mut session = Session::new(1_000_000, 42, PowerRegion::Standard).unwrap();
         session.apply(Command::Allocate(50)).unwrap();
         // QA fixtures use real purchases, not a forced presentation stage.
@@ -125,6 +144,9 @@ impl Dashboard {
             speed: Speed::Paused,
             next_day: None,
             prefs: Preferences { theme, density },
+            settings_path,
+            settings_writable: writable,
+            settings_error,
             allocation: 50,
             day: 0,
             notice: String::new(),
@@ -132,7 +154,7 @@ impl Dashboard {
             applied_zoom: None,
             qa_trace: args.iter().any(|arg| arg == "--qa-trace"),
             lesson: None,
-            audio: audio::Audio::new(),
+            audio,
             facility_textures: Default::default(),
         }
     }
@@ -183,6 +205,18 @@ impl Dashboard {
         self.acquisition_target = None;
         self.set_speed(Speed::Paused);
         Ok(())
+    }
+
+    fn persist_settings(&mut self) {
+        if !self.settings_writable { return; }
+        let settings = settings::Settings { prefs: self.prefs, effects: self.audio.enabled() };
+        self.settings_error = match settings.write(&self.settings_path) {
+            Ok(()) => {
+                if self.qa_trace { eprintln!("qa-settings-written: {:?} {:?} {}", self.prefs.theme, self.prefs.density, self.audio.enabled()); }
+                String::new()
+            }
+            Err(err) => format!("Settings not saved: {err}"),
+        };
     }
 
     fn apply_style(&mut self, ctx: &egui::Context) {
@@ -612,7 +646,8 @@ impl Dashboard {
                     }
                     Screen::Settings => {
                         ui.heading("Settings");
-                        ui.label("Presentation and audio preferences for this launch.");
+                        ui.label("Presentation and audio preferences. Changes are saved locally.");
+                        let before = (self.prefs, self.audio.enabled());
                         ui.horizontal_wrapped(|ui| {
                             ui.label("Appearance");
                             for (theme, label) in [(Theme::Dark, "Dark"), (Theme::Light, "Light")] {
@@ -637,6 +672,8 @@ impl Dashboard {
                             if self.qa_trace { eprintln!("qa-sound: {}", self.audio.enabled()); }
                         }
                         sound.on_hover_text(self.audio.description());
+                        if before != (self.prefs, self.audio.enabled()) { self.persist_settings(); }
+                        if !self.settings_error.is_empty() { ui.label(&self.settings_error); }
                         ui.small("Music is not yet included. Soundtrack and music controls are a separate production campaign.");
                     }
                     Screen::Help => {

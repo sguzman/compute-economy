@@ -4,7 +4,8 @@ export LIBGL_ALWAYS_SOFTWARE=1
 mkdir -p screenshots
 log=screenshots/interaction.log
 export COMPUTE_ECONOMY_SAVE="$PWD/screenshots/interaction-session.ce"
-rm -f "$COMPUTE_ECONOMY_SAVE"
+export COMPUTE_ECONOMY_SETTINGS="$PWD/screenshots/interaction-settings.ce"
+rm -f "$COMPUTE_ECONOMY_SAVE" "$COMPUTE_ECONOMY_SETTINGS"
 # Exercise the real audio subprocess and raw PCM pipe without an audio device.
 mock_audio=$(mktemp -d)
 export CE_QA_AUDIO_LOG="$PWD/screenshots/audio-pcm.log"
@@ -357,3 +358,17 @@ bash ../../scripts/capture-ui.sh "$pid" screenshots/lesson-review.png
 click_control lesson-exit
 expect '^qa-lesson: off$'
 echo 'Native optional lesson used real allocation and settlement, then dismissed.'
+open_settings
+click_control menu-theme-Light
+expect '^qa-settings-written: Light Compact false$'
+click_control menu-density-S
+expect '^qa-settings-written: Light Standard false$'
+grep -qx 'theme=Light' "$COMPUTE_ECONOMY_SETTINGS"
+grep -qx 'density=Standard' "$COMPUTE_ECONOMY_SETTINGS"
+kill "$pid"
+wait "$pid" || true
+target/debug/compute-economy-ui-spike --large --qa-trace >> "$log" 2>&1 &
+pid=$!
+cursor=$(wc -l < "$log")
+wait_for '^qa-settings-start: Light Standard false$'
+echo 'Native settings persisted across process restart.'

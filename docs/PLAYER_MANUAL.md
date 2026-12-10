@@ -391,7 +391,7 @@ The game's balance experiments compared a wide range of policies and seeds. One 
 - **Step day:** settle one day and pause.
 - **Pause / 1× / 2× / 4×:** stop time or automatically settle every four, two or one real-world seconds respectively. The clock does not replay a backlog of days.
 - **Save / Load (pause or title menu):** save the full versioned command journal and reconstruct the same session, including deterministic market history, equipment, trades and scenario outcome. Loading pauses time. There is one active save slot per configured path; Save replaces it. Do not rely on an autosave.
-- **Dark / Light (Settings):** visual preference only.
+- **Dark / Light (Settings):** visual preference only. Theme, density and sound effects are stored in a separate local settings file (XDG_CONFIG_HOME or ~/.config/compute-economy/settings.ce).
 - **Compact / Standard / Comfortable (Settings):** compact, standard and comfortable display density; no effect on economics.
 - **Sound effects (Settings):** optional interaction cues. The rejected static ambience was removed in the C06 corrective revision.
 - **Replace session:** intentionally allows restarting. Unsaved progress can be lost.
