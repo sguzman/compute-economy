@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y libgl1-mesa-dev libxkbcommon-dev libxkbcommon-x11-0 libx11-dev libxi-dev libxcursor-dev libxrandr-dev xvfb imagemagick xdotool
+      - run: sudo apt-get update && sudo apt-get install -y libgl1-mesa-dev libxkbcommon-dev libxkbcommon-x11-0 libx11-dev libxi-dev libxcursor-dev libxrandr-dev xvfb imagemagick xdotool ffmpeg
       - uses: actions/cache@v4
         with:
           path: |
@@ -62,6 +62,8 @@ jobs:
               grep -F "facility-texture-loaded: facility-$3" "$2.log"
             ' capture "$args" "screenshots/stage-$stage" "$stage"
           done
+      - name: Render provisional soundtrack for native smoke
+        run: bash scripts/render-audio-candidates.sh
       - name: Native mouse and keyboard smoke
         working-directory: spikes/eframe
         run: xvfb-run -a -s '-screen 0 1920x1080x24' bash ../../scripts/ui-interaction-qa.sh

@@ -2,23 +2,34 @@
 use compute_economy::presentation::{Density, Preferences, Theme};
 use std::{fs, io::{self, Read, Write}, path::{Path, PathBuf}};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Settings {
     pub prefs: Preferences,
     pub effects: bool,
+    pub effects_volume: u8,
+    pub music_volume: u8,
+}
+impl Default for Settings {
+    fn default() -> Self { Self { prefs: Preferences::default(), effects: false, effects_volume: 100, music_volume: 0 } }
 }
 impl Settings {
     pub fn encode(self) -> String {
-        format!("CE_SETTINGS_1\ntheme={:?}\ndensity={:?}\neffects={}\n", self.prefs.theme, self.prefs.density, self.effects)
+        format!("CE_SETTINGS_2\ntheme={:?}\ndensity={:?}\neffects={}\neffects_volume={}\nmusic_volume={}\n", self.prefs.theme, self.prefs.density, self.effects, self.effects_volume, self.music_volume)
     }
     pub fn decode(text: &str) -> Option<Self> {
         let mut lines = text.lines();
-        if lines.next()? != "CE_SETTINGS_1" { return None; }
+        let version = match lines.next()? { "CE_SETTINGS_1" => 1, "CE_SETTINGS_2" => 2, _ => return None };
         let theme = match lines.next()? { "theme=Dark" => Theme::Dark, "theme=Light" => Theme::Light, _ => return None };
         let density = match lines.next()? { "density=Compact" => Density::Compact, "density=Standard" => Density::Standard, "density=Comfortable" => Density::Comfortable, _ => return None };
         let effects = match lines.next()? { "effects=true" => true, "effects=false" => false, _ => return None };
+        let (effects_volume, music_volume) = if version == 1 { (100, 0) } else {
+            let effects: u8 = lines.next()?.strip_prefix("effects_volume=")?.parse().ok()?;
+            let music: u8 = lines.next()?.strip_prefix("music_volume=")?.parse().ok()?;
+            if effects > 100 || music > 100 { return None; }
+            (effects, music)
+        };
         if lines.next().is_some() { return None; }
-        Some(Self { prefs: Preferences { theme, density }, effects })
+        Some(Self { prefs: Preferences { theme, density }, effects, effects_volume, music_volume })
     }
     pub fn read(path: &Path) -> io::Result<Self> {
         let mut text = String::new();
@@ -61,12 +72,14 @@ mod tests {
         for theme in [Theme::Dark, Theme::Light] {
             for density in [Density::Compact, Density::Standard, Density::Comfortable] {
                 for effects in [false, true] {
-                    let s = Settings { prefs: Preferences { theme, density }, effects };
+                    let s = Settings { prefs: Preferences { theme, density }, effects, effects_volume: 65, music_volume: 28 };
                     assert_eq!(Settings::decode(&s.encode()), Some(s));
                 }
             }
         }
         assert!(Settings::decode("CE_SETTINGS_99\n").is_none());
+        assert_eq!(Settings::decode("CE_SETTINGS_1\ntheme=Dark\ndensity=Standard\neffects=false\n"), Some(Settings::default()));
+        assert!(Settings::decode("CE_SETTINGS_2\ntheme=Dark\ndensity=Standard\neffects=false\neffects_volume=101\nmusic_volume=0\n").is_none());
         assert!(Settings::decode("CE_SETTINGS_1\ntheme=Blue\ndensity=Standard\neffects=false\n").is_none());
         assert!(Settings::decode("CE_SETTINGS_1\ntheme=Dark\ndensity=Standard\neffects=false\nextra").is_none());
     }
@@ -76,7 +89,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("ce-settings-{}-{nonce}", std::process::id()));
         let path = root.join("settings.ce");
         assert_eq!(Settings::read(&path).unwrap(), Settings::default());
-        let s = Settings { prefs: Preferences { theme: Theme::Light, density: Density::Comfortable }, effects: true };
+        let s = Settings { prefs: Preferences { theme: Theme::Light, density: Density::Comfortable }, effects: true, effects_volume: 80, music_volume: 30 };
         s.write(&path).unwrap();
         assert_eq!(Settings::read(&path).unwrap(), s);
         Settings::default().write(&path).unwrap();

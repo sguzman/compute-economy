@@ -6,7 +6,7 @@ use std::{
     time::{Duration, Instant},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU8, Ordering},
         mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel},
     },
 };
@@ -121,7 +121,7 @@ fn set_status(status: &Mutex<String>, message: &str) {
     }
 }
 
-fn worker(rx: Receiver<Cue>, enabled: Arc<AtomicBool>, status: Arc<Mutex<String>>) {
+fn worker(rx: Receiver<Cue>, enabled: Arc<AtomicBool>, volume: Arc<AtomicU8>, status: Arc<Mutex<String>>) {
     let mut playing: Option<Playback> = None;
     let mut pending = None;
     let mut retry_at = Instant::now();
@@ -148,7 +148,12 @@ fn worker(rx: Receiver<Cue>, enabled: Arc<AtomicBool>, status: Arc<Mutex<String>
         }
         if playing.is_none() && Instant::now() >= retry_at {
             if let Some(cue) = pending.take() {
-                match Playback::start(pcm(cue)) {
+                let mut bytes = pcm(cue);
+                for b in bytes.chunks_exact_mut(2) {
+                    let v = i32::from(i16::from_le_bytes([b[0],b[1]])) * i32::from(volume.load(Ordering::Relaxed)) / 100;
+                    b.copy_from_slice(&(v as i16).to_le_bytes());
+                }
+                match Playback::start(bytes) {
                     Ok(playback) => playing = Some(playback),
                     Err(message) => {
                         set_status(&status, &message);
@@ -162,6 +167,7 @@ fn worker(rx: Receiver<Cue>, enabled: Arc<AtomicBool>, status: Arc<Mutex<String>
 
 pub struct Audio {
     enabled: Arc<AtomicBool>,
+    volume: Arc<AtomicU8>,
     sender: Option<SyncSender<Cue>>,
     status: Arc<Mutex<String>>,
 }
@@ -170,6 +176,7 @@ impl Audio {
     pub fn new() -> Self {
         Self {
             enabled: Arc::new(AtomicBool::new(false)),
+            volume: Arc::new(AtomicU8::new(100)),
             sender: None,
             status: Arc::new(Mutex::new(String::new())),
         }
@@ -178,6 +185,9 @@ impl Audio {
     pub fn enabled(&self) -> bool {
         self.enabled.load(Ordering::Relaxed)
     }
+
+    pub fn volume(&self) -> u8 { self.volume.load(Ordering::Relaxed) }
+    pub fn set_volume(&self, volume: u8) { self.volume.store(volume.min(100), Ordering::Relaxed); }
 
     pub fn set_enabled(&mut self, enabled: bool) {
         self.enabled.store(enabled, Ordering::Relaxed);
@@ -188,8 +198,9 @@ impl Audio {
             let (tx, rx) = sync_channel(2);
             let flag = Arc::clone(&self.enabled);
             let status = Arc::clone(&self.status);
+            let volume = Arc::clone(&self.volume);
             let task = thread::Builder::new().name("compute-audio".into())
-                .spawn(move || worker(rx, flag, status));
+                .spawn(move || worker(rx, flag, volume, status));
             if task.is_ok() {
                 self.sender = Some(tx);
             } else {

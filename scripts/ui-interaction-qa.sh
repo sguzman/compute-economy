@@ -13,6 +13,10 @@ rm -f "$CE_QA_AUDIO_LOG"
 cat > "$mock_audio/paplay" <<'MOCK'
 #!/usr/bin/env bash
 set -euo pipefail
+if [[ " $* " == *" --channels=2 "* ]]; then
+  printf 'music-start\n' >> "$CE_QA_AUDIO_LOG"
+  exec ffmpeg -nostdin -v error -re -f s16le -ar 32000 -ac 2 -i pipe:0 -f null -
+fi
 bytes=$(wc -c)
 printf '%s\n' "$bytes" >> "$CE_QA_AUDIO_LOG"
 MOCK
@@ -99,6 +103,16 @@ click_control menu-resume
 expect '^qa-screen: Playing$'
 echo 'Native cold startup title, settings, help and new-game selection passed.'
 open_settings
+click_control menu-music-toggle
+expect '^qa-music-volume: 30$'
+for _ in $(seq 1 40); do
+  if grep -qx music-start "$CE_QA_AUDIO_LOG" 2>/dev/null; then break; fi
+  sleep 0.2
+done
+grep -qx music-start "$CE_QA_AUDIO_LOG"
+click_control menu-music-toggle
+expect '^qa-music-volume: 0$'
+echo 'Native soundtrack opt-in and mute reached stereo backend.'
 click_control menu-sound
 expect '^qa-sound: true$'
 for _ in $(seq 1 30); do

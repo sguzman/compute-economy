@@ -8,6 +8,7 @@ mod audio;
 mod hardware_art;
 mod typography;
 mod settings;
+mod music;
 use controls::Control;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -88,6 +89,7 @@ struct Dashboard {
     qa_trace: bool,
     lesson: Option<Lesson>,
     audio: audio::Audio,
+    music: music::Music,
     facility_textures: std::collections::HashMap<&'static str, Option<egui::TextureHandle>>,
 }
 
@@ -114,7 +116,11 @@ impl Dashboard {
         let theme = if args.iter().any(|a| a == "--light") { Theme::Light } else { stored.prefs.theme };
         let density = if args.iter().any(|a| a == "--compact") { Density::Compact } else if args.iter().any(|a| a == "--comfortable") { Density::Comfortable } else { stored.prefs.density };
         let mut audio = audio::Audio::new();
+        audio.set_volume(stored.effects_volume);
         if stored.effects { audio.set_enabled(true); }
+        let mut music = music::Music::new();
+        if fixture { music.scene(music::Scene::Game); }
+        music.set_volume(stored.music_volume);
         if args.iter().any(|a| a == "--qa-trace") { eprintln!("qa-settings-start: {theme:?} {density:?} {}", audio.enabled()); }
         let mut session = Session::new(1_000_000, 42, PowerRegion::Standard).unwrap();
         session.apply(Command::Allocate(50)).unwrap();
@@ -157,6 +163,7 @@ impl Dashboard {
             qa_trace: args.iter().any(|arg| arg == "--qa-trace"),
             lesson: None,
             audio,
+            music,
             facility_textures: Default::default(),
         }
     }
@@ -211,7 +218,7 @@ impl Dashboard {
 
     fn persist_settings(&mut self) {
         if !self.settings_writable { return; }
-        let settings = settings::Settings { prefs: self.prefs, effects: self.audio.enabled() };
+        let settings = settings::Settings { prefs: self.prefs, effects: self.audio.enabled(), effects_volume: self.audio.volume(), music_volume: self.music.volume() };
         self.settings_error = match settings.write(&self.settings_path) {
             Ok(()) => {
                 if self.qa_trace { eprintln!("qa-settings-written: {:?} {:?} {}", self.prefs.theme, self.prefs.density, self.audio.enabled()); }
@@ -503,6 +510,14 @@ impl Dashboard {
     fn set_screen(&mut self, screen: Screen) {
         self.set_speed(Speed::Paused);
         self.screen = screen;
+        let scene = match screen {
+            Screen::Playing | Screen::Paused => music::Scene::Game,
+            Screen::Title => music::Scene::Title,
+            _ if self.menu_origin == Screen::Paused => music::Scene::Game,
+            _ => music::Scene::Title,
+        };
+        self.music.scene(scene);
+        if self.qa_trace { eprintln!("qa-music-scene: {scene:?}"); }
         if self.qa_trace { eprintln!("qa-screen: {screen:?}"); }
     }
 
@@ -670,7 +685,7 @@ impl Dashboard {
                     Screen::Settings => {
                         ui.heading("Settings");
                         ui.label("Presentation and audio preferences. Changes are saved locally.");
-                        let before = (self.prefs, self.audio.enabled());
+                        let before = (self.prefs, self.audio.enabled(), self.audio.volume(), self.music.volume());
                         ui.horizontal_wrapped(|ui| {
                             ui.label("Appearance");
                             for (theme, label) in [(Theme::Dark, "Dark"), (Theme::Light, "Light")] {
@@ -695,9 +710,28 @@ impl Dashboard {
                             if self.qa_trace { eprintln!("qa-sound: {}", self.audio.enabled()); }
                         }
                         sound.on_hover_text(self.audio.description());
-                        if before != (self.prefs, self.audio.enabled()) { self.persist_settings(); }
+                        ui.label("Effects volume");
+                        let mut effects_volume = self.audio.volume();
+                        let fader = ui.add(controls::Fader::new(&mut effects_volume, 100, "%"));
+                        self.trace_control(ui, &fader, "menu-effects-volume");
+                        if fader.changed() { self.audio.set_volume(effects_volume); }
+                        ui.separator();
+                        ui.heading("Soundtrack preview");
+                        ui.small("Latent Capital / Quiet Infrastructure · provisional original tracks. Opt in to audition.");
+                        let mut volume = self.music.volume();
+                        let fader = ui.add(controls::Fader::new(&mut volume, 100, "%"));
+                        self.trace_control(ui, &fader, "menu-music-volume");
+                        if fader.changed() { self.music.set_volume(volume); }
+                        let toggle = controls::button(ui, if volume == 0 { "Enable music (30%)" } else { "Mute music" });
+                        self.trace_control(ui, &toggle, "menu-music-toggle");
+                        if toggle.clicked() { self.music.set_volume(if volume == 0 { 30 } else { 0 }); }
+                        ui.small(self.music.description());
+                        if before != (self.prefs, self.audio.enabled(), self.audio.volume(), self.music.volume()) {
+                            self.persist_settings();
+                            if self.qa_trace { eprintln!("qa-music-volume: {}", self.music.volume()); }
+                        }
                         if !self.settings_error.is_empty() { ui.label(&self.settings_error); }
-                        ui.small("Music is not yet included. Soundtrack and music controls are a separate production campaign.");
+                        if self.music.volume() > 0 { ctx.request_repaint_after(std::time::Duration::from_millis(500)); }
                     }
                     Screen::Help => {
                         ui.heading("How to play");

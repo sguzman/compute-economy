@@ -12,7 +12,7 @@ pin=github:NixOS/nixpkgs/8ffbc60b79e394393670d18a3c9a6b3d72aac6eb
 exec nix shell "$pin#rustPackages_1_99.rustc" "$pin#rustPackages_1_99.cargo" \
   "$pin#gcc" "$pin#pkg-config" "$pin#libglvnd" "$pin#libxkbcommon" \
   "$pin#wayland" "$pin#xorg.libX11" "$pin#xorg.libXcursor" \
-  "$pin#xorg.libXi" "$pin#xorg.libXrandr" "$pin#mesa" \
+  "$pin#xorg.libXi" "$pin#xorg.libXrandr" "$pin#mesa" "$pin#ffmpeg" "$pin#pulseaudio" \
   --command bash -c '
     set -euo pipefail
     cd "$COMPUTE_ECONOMY_ROOT/spikes/eframe"
@@ -26,6 +26,10 @@ exec nix shell "$pin#rustPackages_1_99.rustc" "$pin#rustPackages_1_99.cargo" \
     export LIBGL_DRIVERS_PATH="$mesa/lib/dri"
     export __EGL_VENDOR_LIBRARY_FILENAMES="$mesa/share/glvnd/egl_vendor.d/50_mesa.json"
     rustc --version
+    export COMPUTE_ECONOMY_MUSIC="$COMPUTE_ECONOMY_ROOT/target/ce-audio"
+    if ! bash "$COMPUTE_ECONOMY_ROOT/scripts/render-audio-candidates.sh"; then
+      echo "Optional soundtrack render failed; continuing without music." >&2
+    fi
     if command -v forge >/dev/null && [[ "${CE_BACKEND:-cargo}" == forge ]]; then
       forge build --locked
     else
