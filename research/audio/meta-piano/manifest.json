@@ -1,0 +1,75 @@
+{
+  "source_repository": "https://github.com/facebookincubator/Meta-open-sound",
+  "source_revision": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+  "collection": "Meta Piano",
+  "license": "CC0-1.0",
+  "source_format": "OGG previews",
+  "purpose": "non-release audition / original composition source",
+  "files": [
+    {
+      "name": "INSPiano_Vel01_A2_01.ogg",
+      "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel01_A2_01.ogg",
+      "sha": "def0546c89aaf239cb28faa8d37d55dad94801df",
+      "size": 163649
+    },
+    {
+      "name": "INSPiano_Vel01_D3_01.ogg",
+      "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel01_D3_01.ogg",
+      "sha": "87d36b3a37590e33b1795d3bb612fef7d225c967",
+      "size": 194682
+    },
+    {
+      "name": "INSPiano_Vel01_F3_01.ogg",
+      "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel01_F3_01.ogg",
+      "sha": "5d276f4b72598ba0ee56a062af63198b3972ae7d",
+      "size": 179243
+    },
+    {
+      "name": "INSPiano_Vel01_A3_01.ogg",
+      "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel01_A3_01.ogg",
+      "sha": "9bc32abcf713dedc1caa8f954645f4c7f55de3d6",
+      "size": 86535
+    },
+    {
+      "name": "INSPiano_Vel01_C4_01.ogg",
+      "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel01_C4_01.ogg",
+      "sha": "c2fa9485671980ff892b11e2d82264f53adfeae5",
+      "size": 104970
+    },
+    {
+      "name": "INSPiano_Vel01_D4_01.ogg",
+      "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel01_D4_01.ogg",
+      "sha": "a02e083fd7519d35ae0b0ed3acb26bd387bd45ec",
+      "size": 134968
+    },
+    {
+      "name": "INSPiano_Vel01_E4_01.ogg",
+      "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel01_E4_01.ogg",
+      "sha": "4c5457884edbb0b92633935c5458da470a1423b5",
+      "size": 151926
+    },
+    {
+      "name": "INSPiano_Vel01_F4_01.ogg",
+      "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel01_F4_01.ogg",
+      "sha": "0c7f56d241082dd752d37745f76db63ede7d9b6e",
+      "size": 72037
+    },
+    {
+      "name": "INSPiano_Vel01_G4_01.ogg",
+      "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel01_G4_01.ogg",
+      "sha": "40726b7211f4d15b873e4d33d91b3a5f8a91abb0",
+      "size": 122161
+    },
+    {
+      "name": "INSPiano_Vel01_A4_01.ogg",
+      "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel01_A4_01.ogg",
+      "sha": "992ca856168570b9c6c714373d7bd520c68d84ce",
+      "size": 119558
+    },
+    {
+      "name": "LICENSE",
+      "path": "systems/instruments/meta-piano/LICENSE",
+      "sha": "0e259d42c996742e9e3cba14c677129b2c1b6311"
+    }
+  ]
+}

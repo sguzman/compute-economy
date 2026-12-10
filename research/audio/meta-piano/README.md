@@ -1,0 +1,5 @@
+# Piano audition source bank
+
+Ten low-velocity notes copied unmodified from [Meta Piano](https://github.com/facebookincubator/Meta-open-sound/tree/514c926efecdb3c7812bf00eedf8e5c8d61dd681/systems/instruments/meta-piano), under the collection-specific CC0 1.0 license included here. Each destination Git blob ID was verified equal to its pinned source blob ID. See manifest.json for per-file paths and IDs. These are instrument samples, not composed tracks. They are intentionally outside release assets. No subjective listening, decoding test or soundtrack approval has yet occurred.
+
+Suggested original title cue: slow D-minor / Dm(add9) harmony, restrained voicing, sparse lower piano, filtered delay and reverb, gentle pitched pad. Gameplay alternative: related brighter or suspended harmony, no noise bed or intrusive drums. Create a composed multi-minute phrase with variation and continuous seam, not a short repeated noise texture. Compare against external tracks only after source and rights checks. No copying any existing melody.
