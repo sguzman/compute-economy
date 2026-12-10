@@ -1,0 +1,39 @@
+name: Audio audition renders
+on:
+  push:
+    paths: ['research/audio/**', '.github/workflows/audio-audition.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install offline sample decoder
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Verify source bank and render original cues
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd research/audio
+          mkdir -p auditions
+          for note in A2 D3 F3 A3 C4 D4 E4 F4 G4 A4; do
+            git hash-object "meta-piano/INSPiano_Vel01_${note}_01.ogg"
+          done
+          rustc --edition=2024 -O render-score.rs -o /tmp/ce-render-score
+          /tmp/ce-render-score meta-piano auditions | tee auditions/render-report.txt
+          for wav in auditions/*.wav; do
+            ffmpeg -nostdin -v error -i "$wav" -c:a libvorbis -q:a 5 "${wav%.wav}.ogg"
+            ffmpeg -nostdin -v error -i "${wav%.wav}.ogg" -f null -
+            ffprobe -v error -show_entries format=duration:stream=codec_name,sample_rate,channels -of json "${wav%.wav}.ogg" >> auditions/render-report.txt
+          done
+          cp meta-piano/LICENSE auditions/SAMPLE-LICENSE.txt
+          cp SCORE.md auditions/SCORE.md
+          cp meta-piano/manifest.json auditions/SAMPLE-MANIFEST.json
+          (cd auditions && sha256sum *.wav *.ogg > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: c06a-original-auditions
+          path: research/audio/auditions/
