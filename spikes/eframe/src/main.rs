@@ -55,11 +55,13 @@ enum Screen {
     NewGame,
     Settings,
     Help,
+    Paused,
     Playing,
 }
 
 struct Dashboard {
     screen: Screen,
+    menu_origin: Screen,
     has_session: bool,
     replace_from_menu: bool,
     page: Page,
@@ -109,6 +111,7 @@ impl Dashboard {
         let direct = args.iter().any(|arg| arg == "--direct-play" || arg.starts_with("--facility-"));
         Self {
             screen: if direct { Screen::Playing } else { Screen::Title },
+            menu_origin: Screen::Title,
             has_session: direct,
             replace_from_menu: false,
             session,
@@ -236,8 +239,8 @@ impl Dashboard {
         if self.qa_trace && response.enabled() && ui.is_rect_visible(response.rect) {
             let pos = response.rect.center() * ui.ctx().pixels_per_point();
             eprintln!("qa-control: {name} {} {}", pos.x.round() as i32, pos.y.round() as i32);
-            if name == "save" {
-                eprintln!("qa-visual-hover: save {}", controls::visual_hover(ui, response));
+            if name == "open-pause" {
+                eprintln!("qa-visual-hover: open-pause {}", controls::visual_hover(ui, response));
             }
         }
     }
@@ -476,9 +479,10 @@ impl Dashboard {
                 ui.add_space(18.0);
                 ui.label(egui::RichText::new("COMPUTE ECONOMY  /  CAPITAL · CAPACITY · CONTROL").monospace().small().color(color(p.accent)));
                 match self.screen {
-                    Screen::Title => {
-                        ui.label(egui::RichText::new("Compute Economy").font(typography::heading(46.0)));
-                        ui.label("Build a company. Outlast the market.");
+                    Screen::Title | Screen::Paused => {
+                        let paused = self.screen == Screen::Paused;
+                        ui.label(egui::RichText::new(if paused { "Game paused" } else { "Compute Economy" }).font(typography::heading(46.0)));
+                        ui.label(if paused { "Manage this session. Time is stopped." } else { "Build a company. Outlast the market." });
                         ui.add_space(12.0);
                         ui.columns(2, |cols| {
                             let ui = &mut cols[0];
@@ -487,12 +491,24 @@ impl Dashboard {
                                 self.trace_control(ui, &resume, "menu-resume");
                                 ui.small(format!("Day {} · {}", self.day, self.session.mode().label()));
                                 if resume.clicked() { self.set_screen(Screen::Playing); }
+                                let save = controls::button(ui, "Save game");
+                                self.trace_control(ui, &save, "menu-save");
+                                if save.clicked() {
+                                    self.notice = match self.save_session() {
+                                        Ok(()) => {
+                                            if self.qa_trace { eprintln!("qa-save: {}", self.day); }
+                                            format!("Saved day {}", self.day)
+                                        }
+                                        Err(err) => format!("Save failed: {err}"),
+                                    };
+                                }
                             }
                             let new = ui.add(Control::new("New game"));
                             self.trace_control(ui, &new, "menu-new");
                             if new.clicked() {
                                 self.replace_from_menu = false;
                                 self.notice.clear();
+                                self.menu_origin = if paused { Screen::Paused } else { Screen::Title };
                                 self.set_screen(Screen::NewGame);
                             }
                             ui.small("Choose a scenario or open-ended sandbox.");
@@ -506,10 +522,13 @@ impl Dashboard {
                                         Ok(()) => {
                                             self.has_session = true;
                                             self.replace_from_menu = false;
-                                            self.page = Page::Overview;
+                                            if !paused { self.page = Page::Overview; }
                                             self.notice = format!("Loaded day {}", self.day);
                                             self.set_screen(Screen::Playing);
-                                            if self.qa_trace { eprintln!("qa-menu-loaded: {}", self.day); }
+                                            if self.qa_trace {
+                                                eprintln!("qa-menu-loaded: {}", self.day);
+                                                eprintln!("qa-load: {} debt {} samples {}", self.day, self.session.world().firms()[0].accounts().debt(), self.session.cash_history().len());
+                                            }
                                         }
                                         Err(err) => self.notice = format!("Load failed: {err}"),
                                     }
@@ -522,10 +541,24 @@ impl Dashboard {
                             }
                             let settings = controls::button(ui, "Settings");
                             self.trace_control(ui, &settings, "menu-settings");
-                            if settings.clicked() { self.set_screen(Screen::Settings); }
+                            if settings.clicked() {
+                                self.menu_origin = if paused { Screen::Paused } else { Screen::Title };
+                                self.set_screen(Screen::Settings);
+                            }
                             let help = controls::button(ui, "How to play");
                             self.trace_control(ui, &help, "menu-help");
-                            if help.clicked() { self.set_screen(Screen::Help); }
+                            if help.clicked() {
+                                self.menu_origin = if paused { Screen::Paused } else { Screen::Title };
+                                self.set_screen(Screen::Help);
+                            }
+                            if paused {
+                                let title = controls::button(ui, "Return to title");
+                                self.trace_control(ui, &title, "menu-title");
+                                if title.clicked() {
+                                    self.replace_from_menu = false;
+                                    self.set_screen(Screen::Title);
+                                }
+                            }
                             let quit = controls::button(ui, "Quit");
                             self.trace_control(ui, &quit, "menu-quit");
                             if quit.clicked() {
@@ -585,18 +618,25 @@ impl Dashboard {
                             for (theme, label) in [(Theme::Dark, "Dark"), (Theme::Light, "Light")] {
                                 let response = controls::select(ui, &mut self.prefs.theme, theme, label);
                                 self.trace_control(ui, &response, &format!("menu-theme-{label}"));
+                                if self.qa_trace && response.changed() { eprintln!("qa-theme: {theme:?}"); }
                             }
                         });
                         ui.horizontal_wrapped(|ui| {
                             ui.label("Interface density");
-                            for (density, label) in [(Density::Compact, "Compact"), (Density::Standard, "Standard"), (Density::Comfortable, "Comfortable")] {
-                                controls::select(ui, &mut self.prefs.density, density, label);
+                            for (density, label, trace) in [(Density::Compact, "Compact", "C"), (Density::Standard, "Standard", "S"), (Density::Comfortable, "Comfortable", "L")] {
+                                let response = controls::select(ui, &mut self.prefs.density, density, label);
+                                self.trace_control(ui, &response, &format!("menu-density-{trace}"));
+                                if self.qa_trace && response.changed() { eprintln!("qa-density: {density:?}"); }
                             }
                         });
                         let enabled = self.audio.enabled();
                         let sound = ui.add(Control::new(if enabled { "Sound effects on" } else { "Sound effects off" }).selected(enabled));
                         self.trace_control(ui, &sound, "menu-sound");
-                        if sound.clicked() { self.audio.set_enabled(!enabled); }
+                        if sound.clicked() {
+                            self.audio.set_enabled(!enabled);
+                            if self.qa_trace { eprintln!("qa-sound: {}", self.audio.enabled()); }
+                        }
+                        sound.on_hover_text(self.audio.description());
                         ui.small("Music is not yet included. Soundtrack and music controls are a separate production campaign.");
                     }
                     Screen::Help => {
@@ -610,11 +650,11 @@ impl Dashboard {
                 }
                 if matches!(self.screen, Screen::NewGame | Screen::Settings | Screen::Help) {
                     ui.add_space(10.0);
-                    let back = controls::button(ui, "Back to title");
+                    let back = controls::button(ui, if self.menu_origin == Screen::Paused { "Back to pause menu" } else { "Back to title" });
                     self.trace_control(ui, &back, "menu-back");
                     if back.clicked() {
                         self.replace_from_menu = false;
-                        self.set_screen(Screen::Title);
+                        self.set_screen(self.menu_origin);
                     }
                 }
             });
@@ -1352,6 +1392,21 @@ impl eframe::App for Dashboard {
             self.applied_zoom = Some(zoom);
         }
         self.apply_style(ctx);
+        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            match self.screen {
+                Screen::Playing => {
+                    self.replace_from_menu = false;
+                    self.notice.clear();
+                    self.set_screen(Screen::Paused);
+                }
+                Screen::Paused => self.set_screen(Screen::Playing),
+                Screen::Settings | Screen::Help | Screen::NewGame => {
+                    self.replace_from_menu = false;
+                    self.set_screen(self.menu_origin);
+                }
+                Screen::Title => {}
+            }
+        }
         if self.screen != Screen::Playing {
             self.menu(ctx);
             return;
@@ -1362,11 +1417,11 @@ impl eframe::App for Dashboard {
                 ui.label(egui::RichText::new(if ui.available_width() < 1050.0 { "CE" } else { "COMPUTE ECONOMY" }).font(typography::heading(21.0)));
                 ui.separator();
                 let menu = controls::button(ui, "Menu");
-                self.trace_control(ui, &menu, "return-title");
+                self.trace_control(ui, &menu, "open-pause");
                 if menu.clicked() {
                     self.replace_from_menu = false;
                     self.notice.clear();
-                    self.set_screen(Screen::Title);
+                    self.set_screen(Screen::Paused);
                 }
                 ui.label(format!("DAY {:03} · {:?}", self.day, self.session.mode()));
                 if self.session.outcome() != Outcome::Active { ui.strong(format!("Mission: {:?}", self.session.outcome())); }
@@ -1391,43 +1446,6 @@ impl eframe::App for Dashboard {
                         ctx.request_repaint();
                     }
                 }
-                ui.separator();
-                let save = controls::button(ui, "Save");
-                self.trace_control(ui, &save, "save");
-                if save.clicked() {
-                    self.notice = match self.save_session() {
-                        Ok(()) => {
-                            if self.qa_trace { eprintln!("qa-save: {}", self.day); }
-                            format!("Saved day {} to {}", self.day, self.save_path.display())
-                        }
-                        Err(err) => format!("Save failed: {err}"),
-                    };
-                }
-                let load = ui.add_enabled(self.save_path.is_file(), Control::new("Load"));
-                self.trace_control(ui, &load, "load");
-                if load.clicked() {
-                    self.notice = match self.load() {
-                        Ok(()) => {
-                            if self.qa_trace {
-                                eprintln!("qa-load: {} debt {} samples {}", self.day, self.session.world().firms()[0].accounts().debt(), self.session.cash_history().len());
-                            }
-                            format!("Loaded day {}", self.day)
-                        }
-                        Err(err) => format!("Load failed: {err}"),
-                    };
-                }
-                ui.separator();
-                for (theme, label) in [(Theme::Dark, "Dark"), (Theme::Light, "Light")] {
-                    let response = controls::select(ui, &mut self.prefs.theme, theme, label);
-                    self.trace_control(ui, &response, &format!("theme-{label}"));
-                    if self.qa_trace && response.changed() { eprintln!("qa-theme: {theme:?}"); }
-                }
-                for (density, label) in [(Density::Compact, "C"), (Density::Standard, "S"), (Density::Comfortable, "L")] {
-                    let response = controls::select(ui, &mut self.prefs.density, density, label);
-                    self.trace_control(ui, &response, &format!("density-{label}"));
-                    if self.qa_trace && response.changed() { eprintln!("qa-density: {density:?}"); }
-                    response.on_hover_text(format!("{density:?} density"));
-                }
             });
         });
         egui::TopBottomPanel::top("navigation").show(ctx, |ui| {
@@ -1437,15 +1455,6 @@ impl eframe::App for Dashboard {
                     let response = controls::select(ui, &mut self.page, page, label);
                     self.trace_control(ui, &response, &format!("page-{page:?}"));
                 }
-                ui.separator();
-                let enabled = self.audio.enabled();
-                let sound = ui.add(Control::new(if enabled { "Sound on" } else { "Sound off" }).selected(enabled));
-                self.trace_control(ui, &sound, "sound");
-                if sound.clicked() {
-                    self.audio.set_enabled(!enabled);
-                    if self.qa_trace { eprintln!("qa-sound: {}", !enabled); }
-                }
-                sound.on_hover_text(self.audio.description());
             });
             if !self.notice.is_empty() { ui.label(egui::RichText::new(&self.notice).small()); }
         });

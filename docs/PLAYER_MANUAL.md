@@ -387,13 +387,13 @@ The game's balance experiments compared a wide range of policies and seeds. One 
 
 ## 15. Controls, saves and limitations
 
-- **Title menu:** choose a new game, load an existing save, resume an in-memory game, access settings or read introductory help. Returning via Menu pauses the current session. Replacing a live session requires confirmation.
+- **Title menu:** choose a new game, load an existing save, resume an in-memory game, access settings or read introductory help. Menu or Escape opens a dedicated pause screen and stops the current session clock. Save, Load, Settings and How to play are available there; Resume returns to the operating interface. Replacing a live session requires confirmation.
 - **Step day:** settle one day and pause.
 - **Pause / 1× / 2× / 4×:** stop time or automatically settle every four, two or one real-world seconds respectively. The clock does not replay a backlog of days.
-- **Save / Load:** save the full versioned command journal and reconstruct the same session, including deterministic market history, equipment, trades and scenario outcome. Loading pauses time. There is one active save slot per configured path; Save replaces it. Do not rely on an autosave.
-- **Dark / Light:** visual preference only.
-- **C / S / L:** compact, standard and comfortable display density; no effect on economics.
-- **Sound:** optional interaction cues. The rejected static ambience was removed in the C06 corrective revision.
+- **Save / Load (pause or title menu):** save the full versioned command journal and reconstruct the same session, including deterministic market history, equipment, trades and scenario outcome. Loading pauses time. There is one active save slot per configured path; Save replaces it. Do not rely on an autosave.
+- **Dark / Light (Settings):** visual preference only.
+- **Compact / Standard / Comfortable (Settings):** compact, standard and comfortable display density; no effect on economics.
+- **Sound effects (Settings):** optional interaction cues. The rejected static ambience was removed in the C06 corrective revision.
 - **Replace session:** intentionally allows restarting. Unsaved progress can be lost.
 - Keyboard operation supports focus navigation, button activation, and arrow adjustment of custom faders. Mouse control is the main interface.
 

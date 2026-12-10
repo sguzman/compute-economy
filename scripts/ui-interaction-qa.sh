@@ -44,6 +44,33 @@ click_control() {
 expect() {
   wait_for "$1" "$cursor"
 }
+session_save() {
+  click_control open-pause
+  expect '^qa-screen: Paused$'
+  click_control menu-save
+  local saved_cursor=$cursor
+  click_control menu-resume
+  expect '^qa-screen: Playing$'
+  cursor=$saved_cursor
+}
+session_load() {
+  click_control open-pause
+  expect '^qa-screen: Paused$'
+  click_control menu-confirm-load
+  click_control menu-load
+}
+open_settings() {
+  click_control open-pause
+  expect '^qa-screen: Paused$'
+  click_control menu-settings
+  expect '^qa-screen: Settings$'
+}
+close_settings() {
+  click_control menu-back
+  expect '^qa-screen: Paused$'
+  click_control menu-resume
+  expect '^qa-screen: Playing$'
+}
 
 bash ../../scripts/capture-ui.sh "$pid" screenshots/interaction-before.png
 window=$(xdotool search --onlyvisible --pid "$pid" | head -n1)
@@ -63,8 +90,15 @@ bash ../../scripts/capture-ui.sh "$pid" screenshots/new-game-menu.png
 click_control menu-sandbox
 expect '^qa-scenario-start: Sandbox 0$'
 expect '^qa-screen: Playing$'
+cursor=$(wc -l < "$log")
+xdotool key Escape
+expect '^qa-screen: Paused$'
+bash ../../scripts/capture-ui.sh "$pid" screenshots/pause-menu.png
+click_control menu-resume
+expect '^qa-screen: Playing$'
 echo 'Native cold startup title, settings, help and new-game selection passed.'
-click_control sound
+open_settings
+click_control menu-sound
 expect '^qa-sound: true$'
 for _ in $(seq 1 30); do
   if [[ -f "$CE_QA_AUDIO_LOG" ]] && grep -qx 5760 "$CE_QA_AUDIO_LOG"; then break; fi
@@ -75,21 +109,22 @@ grep -qx 5760 "$CE_QA_AUDIO_LOG"
 idle_count=$(wc -l < "$CE_QA_AUDIO_LOG")
 sleep 0.7
 test "$(wc -l < "$CE_QA_AUDIO_LOG")" = "$idle_count"
-click_control sound
+click_control menu-sound
 expect '^qa-sound: false$'
 sleep 0.5
 audio_count=$(wc -l < "$CE_QA_AUDIO_LOG")
 sleep 0.5
 test "$(wc -l < "$CE_QA_AUDIO_LOG")" = "$audio_count"
 echo 'Native sound feedback delivered PCM to mock backend; muted output stopped.'
+close_settings
 # Check hover against actual control bounds, then move the pointer far away.
-read -r x y < <(awk '$1=="qa-control:" && $2=="save" { x=$3; y=$4 } END {print x,y}' "$log")
+read -r x y < <(awk '$1=="qa-control:" && $2=="open-pause" { x=$3; y=$4 } END {print x,y}' "$log")
 cursor=$(wc -l < "$log")
 xdotool mousemove --window "$window" "$x" "$y"
-expect '^qa-visual-hover: save true$'
+expect '^qa-visual-hover: open-pause true$'
 cursor=$(wc -l < "$log")
 xdotool mousemove --window "$window" 1850 100
-expect '^qa-visual-hover: save false$'
+expect '^qa-visual-hover: open-pause false$'
 click_control page-Guide
 click_control guide-HQ
 echo 'Native pointer hover and field manual navigation verified.'
@@ -110,14 +145,18 @@ expect '^qa-contract: true$'
 click_control page-Finance
 click_control borrow
 expect '^qa-debt: 50000$'
-click_control save
+session_save
 expect '^qa-save: 2$'
 test -s "$COMPUTE_ECONOMY_SAVE"
-click_control return-title
+click_control open-pause
+expect '^qa-screen: Paused$'
+click_control menu-title
 expect '^qa-screen: Title$'
 click_control menu-resume
 expect '^qa-screen: Playing$'
-click_control return-title
+click_control open-pause
+expect '^qa-screen: Paused$'
+click_control menu-title
 expect '^qa-screen: Title$'
 click_control menu-confirm-load
 click_control menu-load
@@ -126,7 +165,7 @@ click_control page-Finance
 echo 'Native title resume and confirmed save loading passed.'
 click_control repay
 expect '^qa-debt: 0$'
-click_control load
+session_load
 expect '^qa-load: 2 debt 50000 samples 3$'
 echo 'Native save/load restored day, debt and cash history.'
 
@@ -162,15 +201,19 @@ xdotool key Left
 expect "^qa-fader-allocation: $((allocation-1))$"
 click_control allocate-50
 expect '^qa-allocation: 50$'
-click_control theme-Light
+open_settings
+click_control menu-theme-Light
 expect '^qa-theme: Light$'
-click_control density-S
+click_control menu-density-S
 expect '^qa-density: Standard$'
+close_settings
 bash ../../scripts/capture-ui.sh "$pid" screenshots/controls-light.png
-click_control theme-Dark
+open_settings
+click_control menu-theme-Dark
 expect '^qa-theme: Dark$'
-click_control density-C
+click_control menu-density-C
 expect '^qa-density: Compact$'
+close_settings
 echo 'Native custom faders, keyboard adjustment, toggles, steppers, theme and density verified.'
 
 click_control page-Mission
@@ -183,9 +226,9 @@ for day in $(seq 1 30); do
 done
 expect '^qa-outcome: Lost$'
 bash ../../scripts/capture-ui.sh "$pid" screenshots/mission-outcome.png
-click_control save
+session_save
 expect '^qa-save: 30$'
-click_control load
+session_load
 expect '^qa-load: 30 debt 0 samples 31$'
 echo 'Native mission reached its deadline, failed as expected, and restored terminal save.'
 
@@ -254,9 +297,9 @@ for day in $(seq 1 40); do
     bash ../../scripts/capture-ui.sh "$pid" screenshots/shock-active.png
   fi
   if [[ "$day" == 12 ]]; then
-    click_control save
+    session_save
     expect '^qa-save: 12$'
-    click_control load
+    session_load
     expect '^qa-load: 12 debt 0 samples 13$'
     click_control page-Overview
   fi
@@ -283,9 +326,9 @@ for day in $(seq 1 180); do
   expect "^qa-day: $day$"
   expect '^qa-owned: 1$'
   if [[ "$day" == 10 ]]; then
-    click_control save
+    session_save
     expect '^qa-save: 10$'
-    click_control load
+    session_load
     expect '^qa-load: 10 debt 0 samples 11$'
     click_control page-Overview
   fi

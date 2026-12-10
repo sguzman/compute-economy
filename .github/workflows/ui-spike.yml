@@ -71,7 +71,7 @@ jobs:
       - name: Emit compact archival evidence
         working-directory: spikes/eframe
         run: |
-          for name in title-menu new-game-menu small-title lesson-review 1280x720-dark-standard 1920x1080-light-standard interaction-after small-hq small-Operations small-Markets small-Finance small-Companies small-News small-Mission shock-active shock-outcome consolidation-owned consolidation-outcome; do
+          for name in title-menu new-game-menu pause-menu small-title lesson-review 1280x720-dark-standard 1920x1080-light-standard interaction-after small-hq small-Operations small-Markets small-Finance small-Companies small-News small-Mission shock-active shock-outcome consolidation-owned consolidation-outcome; do
             convert "screenshots/$name.png" -resize 960x540 -quality 82 "/tmp/$name.jpg"
             sha256sum "/tmp/$name.jpg"
             base64 -w 2048 "/tmp/$name.jpg" | sed "s/^/ARCHIVE:$name:/"
